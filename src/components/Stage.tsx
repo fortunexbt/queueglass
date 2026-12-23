@@ -293,7 +293,7 @@ export default function Stage(props: Props) {
                 {visits < 0.985 && <span className="skips">, {Math.round((1 - visits) * 100)}% skip it</span>}
               </p>
               <p className="here">
-                <b>{number(counts.here[step]?.[day] ?? 0)}</b> here, <b>{number(counts.waiting[step]?.[day] ?? 0)}</b> in line for a turn
+                <b>{number(counts.here[step]?.[day] ?? 0)}</b> here, <b>{number(counts.waiting[step]?.[day] ?? 0)}</b> in line<span className="turnword"> for a turn</span>
               </p>
               <div className="week" role="group" aria-label={`${name} runs on ${openDaysText(open)}`}>
                 {DAY_NAMES.map((weekday, index) => (

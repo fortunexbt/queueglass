@@ -57,7 +57,7 @@ async function drive(engine, size) {
     const opening = await title();
     assert.ok(html.replaceAll("&#x27;", "'").includes(opening), "the verdict is in the served page");
     await page.waitForFunction(() => window.queueglass?.beads() > 20);
-    assert.equal(await page.locator(".stage").getAttribute("data-state"), "live");
+    await page.locator('.stage[data-state="live"]').waitFor();
     await page.screenshot({ path: path.join(output, `${engine}-${size}.png`) });
     const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     assert.ok(width[0] <= width[1], `nothing scrolls sideways: ${width}`);

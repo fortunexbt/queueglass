@@ -56,7 +56,7 @@ export default function LoadCurve({ line, study, curve, patience, onStep, onCapa
   return (
     <div className="curve">
       <div className="picker" role="group" aria-label="Step">
-        {line.steps.map((other, index) => (
+        {line.steps.length > 1 && line.steps.map((other, index) => (
           <button key={index} type="button" aria-pressed={index === step} onClick={() => onStep(index)}>
             {other.name}
           </button>

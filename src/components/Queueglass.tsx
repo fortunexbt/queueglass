@@ -268,7 +268,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
                   ) : (
                     <p>
                       With your change, slow items take <b>{days(study.spread.p85)}</b> instead of <b>{days(usual)}</b>.{" "}
-                      {Math.abs(faster) < 0.05 ? "That is no real difference." : faster > 0 ? `That is ${days(faster)} sooner.` : `That is ${days(-faster)} later.`}
+                      {Math.abs(faster) < 0.05 || days(study.spread.p85) === days(usual) ? "That is no real difference." : faster > 0 ? `That is ${days(faster)} sooner.` : `That is ${days(-faster)} later.`}
                     </p>
                   )}
                   <button type="button" className="turn" onClick={undo}>
@@ -368,7 +368,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
         <section className="part flip" aria-labelledby="curve-title">
           <div className="lead">
             <h2 id="curve-title">How full is too full</h2>
-            <p>A step that is always busy has no slack to absorb a bad day, so waiting climbs slowly and then all at once. This is that curve for your step, run at 13 loads with your arrivals.</p>
+            <p>A step that is always busy has no slack to absorb a bad day, so waiting climbs slowly and then all at once. This is that curve for your step, run at {curve.points.length} loads with your arrivals.</p>
             <p>Drag the blue bead to change the step&rsquo;s capacity.</p>
           </div>
           <LoadCurve line={line} study={study} curve={curve} patience={patience} onStep={(step) => ask({ kind: "curve", line, belief, step })} onCapacity={setCapacity} />
