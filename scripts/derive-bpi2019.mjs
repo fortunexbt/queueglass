@@ -15,7 +15,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { EXAMPLE_FILE } from "../src/lib/line.js";
+import { EXAMPLE_FILE } from "../src/engine/example.ts";
 
 const SOURCE_MD5 = "4eb909242351193a61e1c15b9c3cc814";
 const SPEND_AREA = "CAPEX & SOCS";
