@@ -62,6 +62,9 @@ async function drive(engine, size) {
     const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
     assert.ok(width[0] <= width[1], `nothing scrolls sideways: ${width}`);
 
+    await page.screenshot({ path: path.join(output, `${engine}-${size}-full.png`), fullPage: true });
+    console.log(`  ${label}: ${(await page.evaluate(() => window.queueglass.work())).toFixed(1)} ms of script a frame`);
+
     // Drag a tap wider. The line changes, the sentence answers, the address keeps it.
     const grip = page.locator(".grip").first();
     const before = Number(await grip.getAttribute("aria-valuenow"));
@@ -73,6 +76,7 @@ async function drive(engine, size) {
     await page.mouse.up();
     assert.ok(Number(await grip.getAttribute("aria-valuenow")) > before, "dragging the grip opened the neck");
     await page.getByText("With your change").waitFor();
+    await page.screenshot({ path: path.join(output, `${engine}-${size}-changed.png`) });
     await page.waitForFunction(() => location.hash.includes("a="));
     const link = page.url();
     await grip.focus();
@@ -84,8 +88,8 @@ async function drive(engine, size) {
     // The same line opens from its link, doubts included.
     const shared = await context.newPage();
     await shared.goto(link, { waitUntil: "load" });
-    await shared.locator("#dates").waitFor();
-    assert.ok(Number(await shared.locator(".grip").first().getAttribute("aria-valuenow")) > before);
+    await shared.waitForFunction((was) => Number(document.querySelector(".grip").getAttribute("aria-valuenow")) > was, before);
+    assert.equal(await shared.locator("#dates").count(), 1);
     await shared.close();
 
     // Turning a working day off and on again from the week under a vessel.
@@ -108,6 +112,8 @@ async function drive(engine, size) {
     assert.deepEqual(await days.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))), ["false", "false", "false", "true", "false", "false", "false"]);
     await page.waitForFunction(() => /Thursday/.test(document.querySelector(".verdict")?.textContent ?? ""), null, { timeout: 60_000 });
     console.log(`  ${label}: "${await title()}" ${await detail()}`);
+
+    await page.screenshot({ path: path.join(output, `${engine}-${size}-dates.png`) });
 
     // A link made by version 2 still opens the line it described.
     await page.goto(`${base}/${V2_LINK}`, { waitUntil: "load" });

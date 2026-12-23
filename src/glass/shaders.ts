@@ -57,6 +57,7 @@ float reflected(float cosine) { return 0.036 + 0.964 * pow(1.0 - cosine, 5.0); }
 // A tube of radius r (slope k along the flow) seen from straight above. Lengths in units.
 // Returns bead offset and table offset in xy/zw; light: transmitted, softbox, hit.
 void tube(float v, float r, float k, out vec4 offset, out vec2 lit) {
+  k *= 0.4;                            // full slopes throw their light clean off the table and go black
   float s = v / r;
   vec3 p = vec3(0.0, v, r * sqrt(max(0.0, 1.0 - s * s)));
   vec3 n = normalize(vec3(-r * k, p.yz));
@@ -275,7 +276,7 @@ void main() {
   if (l.z > 0.5) {
     vec3 under = mix(TABLE * 1.09, surface(page + b.zw), 0.45);
     vec3 water = vec3(0.965, 0.985, 0.99);
-    c = under * water * mix(0.13, 1.0, smoothstep(0.0, 0.86, l.x));
+    c = under * water * mix(0.3, 1.0, smoothstep(0.0, 0.86, l.x));
     vec4 grain = texture(beads, toUv(page + b.xy));
     c = c * (1.0 - grain.a) + grain.rgb * mix(0.35, 1.0, smoothstep(0.0, 0.8, l.x));
     c = mix(vec3(0.02, 0.06, 0.09), c, 0.35 + 0.65 * l.w);

@@ -13,7 +13,6 @@ export const STRIDE = 4;
 
 export class Grains {
   size: number;
-  perItem: number;
   count = 0;
   /** How fast things moved in the last step, to know when nothing is happening. */
   energy = 1;
@@ -43,11 +42,10 @@ export class Grains {
   private patience: number;
   private room: number;
 
-  constructor(apparatus: Apparatus, flow: Flow, options: { size: number; perItem: number; patience: number; room?: number }) {
+  constructor(apparatus: Apparatus, flow: Flow, options: { size: number; patience: number; room?: number }) {
     this.apparatus = apparatus;
     this.flow = flow;
     this.size = options.size;
-    this.perItem = options.perItem;
     this.patience = options.patience;
     this.room = options.room ?? 4200;
     const { room } = this;
@@ -98,7 +96,7 @@ export class Grains {
     const out = this.flow.steps * 2;
     this.at = this.stagesAt(time);
     const wanted = Array.from({ length: out }, () => [] as number[]);
-    for (let item = 0; item < this.flow.count; item += 1) if (this.at[item] >= 0 && this.at[item] < out) for (let copy = 0; copy < this.perItem; copy += 1) wanted[this.at[item]].push(item);
+    for (let item = 0; item < this.flow.count; item += 1) if (this.at[item] >= 0 && this.at[item] < out) wanted[this.at[item]].push(item);
     const spare: number[] = [];
     for (let bead = 0; bead < this.count; bead += 1) {
       const stage = this.stage[bead];
@@ -125,7 +123,7 @@ export class Grains {
     const out = this.flow.steps * 2;
     if (!wanted) {
       wanted = Array.from({ length: out }, () => [] as number[]);
-      for (let item = 0; item < count; item += 1) if (this.at[item] >= 0 && this.at[item] < out) for (let copy = 0; copy < this.perItem; copy += 1) wanted[this.at[item]].push(item);
+      for (let item = 0; item < count; item += 1) if (this.at[item] >= 0 && this.at[item] < out) wanted[this.at[item]].push(item);
     }
     for (const [stage, items] of wanted.entries()) {
       if (stage % 2 === 0) {
@@ -195,7 +193,7 @@ export class Grains {
 
   /** Move the clock to `time` and pass on every item the run moved since. */
   advance(time: number) {
-    const { flow, perItem } = this;
+    const { flow } = this;
     if (time < this.time) return this.seek(time);
     this.time = time;
     while (this.move < flow.times.length && flow.times[this.move] <= time) {
@@ -204,15 +202,13 @@ export class Grains {
       const from = this.at[item];
       this.at[item] = to;
       this.move += 1;
-      for (let copy = 0; copy < perItem; copy += 1) {
-        if (from < 0) {
-          // New work comes in through the inlet, spaced so it doesn't start on top of itself.
-          let u = -8 - this.size;
-          for (let bead = Math.max(0, this.count - 400); bead < this.count; bead += 1) if (this.u[bead] < 0) u = Math.min(u, this.u[bead] - this.size * 1.3);
-          const bead = this.add(u, (Math.random() - 0.5) * 12, 0, item);
-          if (bead >= 0) this.route(bead, 0, to);
-        } else this.release(from, to, item);
-      }
+      if (from < 0) {
+        // New work comes in through the inlet, spaced so it doesn't start on top of itself.
+        let u = -8 - this.size;
+        for (let bead = Math.max(0, this.count - 400); bead < this.count; bead += 1) if (this.u[bead] < 0) u = Math.min(u, this.u[bead] - this.size * 1.3);
+        const bead = this.add(u, (Math.random() - 0.5) * 12, 0, item);
+        if (bead >= 0) this.route(bead, 0, to);
+      } else this.release(from, to, item);
     }
   }
 
@@ -400,17 +396,14 @@ export class Grains {
 export function beadScale(apparatus: Apparatus, peaks: number[]) {
   const across = apparatus.orientation === "across";
   const smallest = across ? 3.8 : 3;
-  let size = across ? 5.6 : 4.4;
-  let perItem = 6;
+  let size = across ? 10 : 7;
   let every = 1;
   const fits = () =>
     peaks.every((items, step) => {
       const { from, to, radius } = apparatus.vessels[step];
-      return ((items * perItem) / every) * size * size * 3.46 < (to - from) * radius * 2 * 0.6;
-    }) && (peaks.reduce((sum, items) => sum + items, 0) * perItem) / every < 2400;
-  while (perItem > 2 && !fits()) perItem -= 1;
+      return (items / every) * size * size * 3.46 < (to - from) * radius * 2 * 0.3;
+    }) && peaks.reduce((sum, items) => sum + items, 0) / every < 2400;
   while (size > smallest && !fits()) size -= 0.2;
-  while (perItem > 1 && !fits()) perItem -= 1;
   while (!fits()) every += 1;
-  return { size, perItem, every };
+  return { size, every };
 }

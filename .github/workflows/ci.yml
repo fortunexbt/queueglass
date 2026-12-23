@@ -28,7 +28,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run build
       - name: Start production server
         run: npm run start -- -p 4173 > /tmp/queueglass.log 2>&1 &
@@ -41,6 +41,8 @@ jobs:
           cat /tmp/queueglass.log
           exit 1
       - run: npm run test:browser
+        env:
+          QUEUEGLASS_ENGINES: chromium,webkit
       - uses: actions/upload-artifact@v7
         if: always()
         with:

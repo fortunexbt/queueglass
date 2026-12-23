@@ -83,8 +83,8 @@ export default function Stage(props: Props) {
     try {
       renderer = new GlassRenderer(element);
     } catch {
-      setState("failed");
-      return;
+      const told = requestAnimationFrame(() => setState("failed"));
+      return () => cancelAnimationFrame(told);
     }
     let shown = now.current;
     let grains = new Grains(shown.apparatus, shown.flow, { ...shown.scale, patience: shown.patience });
@@ -208,7 +208,7 @@ export default function Stage(props: Props) {
   const limitMark = (step: number) => {
     if (line.wipLimit === null || step === 0) return null;
     const { from, radius, gate, plug } = apparatus.vessels[step];
-    const filled = ((line.wipLimit * scale.perItem) / scale.every) * scale.size ** 2 * 3.7;
+    const filled = (line.wipLimit / scale.every) * scale.size ** 2 * 3.7;
     return Math.max(from + 8, gate - plug - 40 - filled / (2 * radius * 0.92));
   };
   const percent = (value: number, whole: number) => `${((value / whole) * 100).toFixed(3)}%`;
@@ -290,7 +290,7 @@ export default function Stage(props: Props) {
               <h3>{name}</h3>
               <p>
                 <b>{number(capacity)}</b> {perUnit(line)}
-                {visits < 1 && <span className="skips">, {Math.round((1 - visits) * 100)}% skip it</span>}
+                {visits < 0.985 && <span className="skips">, {Math.round((1 - visits) * 100)}% skip it</span>}
               </p>
               <p className="here">
                 <b>{number(counts.here[step]?.[day] ?? 0)}</b> here, <b>{number(counts.waiting[step]?.[day] ?? 0)}</b> in line for a turn
