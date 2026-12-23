@@ -5,7 +5,7 @@
 // hand that did it, until the next step has room.
 import { type Calendar, calendar, openDaysPerWeek } from "./calendar.ts";
 import { type Line } from "./line.ts";
-import { jobSizes, normal, stream } from "./random.ts";
+import { fromShape, jobSizes, normal, normalShare, stream } from "./random.ts";
 
 /** Above this many items per run, several items move together as one lump. */
 export const ITEM_BUDGET = 30_000;
@@ -102,7 +102,8 @@ function prepare(line: Line, { lump, arrive, sizes, luck }: Draw) {
     return Math.max(from, closingTime(openTime(from) + sizes[step][item] * work[step]));
   };
   const back = (step: number, item: number, from: number) => {
-    const { away, awaySpread } = line.steps[step];
+    const { away, awaySpread, shape } = line.steps[step];
+    if (shape) return from + fromShape(shape, normalShare(luck[step][item]));
     return away > 0 ? from + away * Math.exp(awaySpread * luck[step][item]) : from;
   };
   return { count, calendars, run, finish, back };

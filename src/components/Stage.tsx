@@ -3,11 +3,11 @@
 import { type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 
 import { DAY_NAMES, calendar, isOpen } from "@/engine/calendar.ts";
+import { type Belief, possible } from "@/engine/belief.ts";
 import { type Line } from "@/engine/line.ts";
 import { firstWeekday, simulate } from "@/engine/simulate.ts";
-import { type Study } from "@/engine/study.ts";
-import { days, number, openDaysText, perUnit } from "@/engine/words.ts";
-import { buildFlow } from "@/glass/flow.ts";
+import { number, openDaysText, perUnit } from "@/engine/words.ts";
+import { type Counts, buildFlow } from "@/glass/flow.ts";
 import { type Orientation, NECK_RANGE, buildApparatus, place, stageSize } from "@/glass/geometry.ts";
 import { Grains, beadScale } from "@/glass/grains.ts";
 import { capacityOf, demands, neckOf } from "@/glass/necks.ts";
@@ -20,16 +20,16 @@ const GRIP = (neck: number, plug: number) => plug + 16 + neck * 1.4;
 
 type Props = {
   line: Line;
+  belief: Belief | null;
   /** The line as it was loaded, which fixes the scale of every neck. */
   original: Line;
-  study: Study;
   orientation: Orientation;
   clock: RefObject<Clock>;
   /** Days waited at which a bead is fully dark. */
   patience: number;
   /** Fullest each vessel gets in the original run. */
   peaks: number[];
-  counts: Uint32Array[];
+  counts: Counts;
   day: number;
   end: number;
   still: boolean;
@@ -48,7 +48,7 @@ declare global {
 }
 
 export default function Stage(props: Props) {
-  const { line, original, study, orientation, clock, patience, peaks, counts, day, end, still, poster, onCapacity, onOpenDays } = props;
+  const { line, belief, original, orientation, clock, patience, peaks, counts, day, end, still, poster, onCapacity, onOpenDays } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"waiting" | "live" | "failed">("waiting");
   const size = stageSize(line.steps.length, orientation);
@@ -67,7 +67,7 @@ export default function Stage(props: Props) {
     () => beadScale(buildApparatus(orientation, original.steps.map(() => 16), original.steps.map(() => false)), peaks),
     [orientation, original, peaks],
   );
-  const flow = useMemo(() => buildFlow(line, simulate(line, 1), scale.every), [line, scale.every]);
+  const flow = useMemo(() => buildFlow(line, simulate(possible(line, belief, 1), 1), scale.every), [line, belief, scale.every]);
   const calendars = useMemo(() => line.steps.map((step) => calendar(step.open, firstWeekday(line))), [line]);
 
   // The loop reads the newest of everything without restarting.
@@ -293,7 +293,7 @@ export default function Stage(props: Props) {
                 {visits < 1 && <span className="skips">, {Math.round((1 - visits) * 100)}% skip it</span>}
               </p>
               <p className="here">
-                <b>{number(counts[step]?.[Math.min(day, counts[step].length - 1)] ?? 0)}</b> here now, {days(study.steps[step]?.days ?? 0)} each on average
+                <b>{number(counts.here[step]?.[day] ?? 0)}</b> here, <b>{number(counts.waiting[step]?.[day] ?? 0)}</b> in line for a turn
               </p>
               <div className="week" role="group" aria-label={`${name} runs on ${openDaysText(open)}`}>
                 {DAY_NAMES.map((weekday, index) => (

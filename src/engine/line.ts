@@ -2,7 +2,7 @@ import { EVERY_DAY, type OpenDays } from "./calendar.ts";
 
 export const STEP_COUNT = [1, 8] as const;
 export const CAPACITY_RANGE = [0.1, 99_999] as const;
-export const HANDS_RANGE = [1, 50] as const;
+export const HANDS_RANGE = [1, 400] as const;
 export const VARIATION_RANGE = [0, 2] as const;
 export const AWAY_RANGE = [0, 3650] as const;
 export const SPREAD_RANGE = [0, 3] as const;
@@ -27,6 +27,8 @@ export type Step = {
    */
   away: number;
   awaySpread: number;
+  /** When inferred, evenly spaced percentiles of that wait in days, in place of the lognormal. */
+  shape?: number[];
 };
 export type Line = {
   steps: Step[];

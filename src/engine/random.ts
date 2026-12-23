@@ -67,3 +67,18 @@ export function jobSizes(random: Random, cv: number, count: number, lump = 1): F
   }
   return sizes;
 }
+
+/** The share of a standard normal below `z` (Abramowitz and Stegun 7.1.26). */
+export function normalShare(z: number) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) * Math.SQRT1_2);
+  const tail = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp((-z * z) / 2);
+  return z > 0 ? 1 - tail / 2 : tail / 2;
+}
+
+/** Read a value off evenly spaced percentiles, straight lines between them. */
+export function fromShape(shape: ArrayLike<number>, share: number) {
+  const at = Math.min(shape.length - 1, Math.max(0, share * shape.length - 0.5));
+  const below = Math.floor(at);
+  const above = Math.min(shape.length - 1, below + 1);
+  return shape[below] + (shape[above] - shape[below]) * (at - below);
+}

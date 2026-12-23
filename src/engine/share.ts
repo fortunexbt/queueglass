@@ -1,11 +1,55 @@
 // The share link. Everything sits after the #, which browsers never send to a server. Links
 // from before version 3 carry only names, capacities, the WIP limit and arrivals; they open
 // with every step used by every item and open every day, which is what they meant then.
+//
+// A line inferred from dates also carries a dozen of the lines that fitted them (`b`), so that
+// whoever opens the link sees the same doubts. The dates themselves are never in it.
 import { EVERY_DAY } from "./calendar.ts";
 import { parseDay } from "./arrivals.ts";
+import { type Belief } from "./belief.ts";
+import { type Traits } from "./infer.ts";
+import { fromShape } from "./random.ts";
 import { type Line, normalizeLine } from "./line.ts";
 
-export function encodeLine(line: Line) {
+const DRAWS = 12;
+const KNOTS = 8;
+const pack = (value: number, scale: number) => Math.round(value * scale).toString(36);
+const unpack = (text: string | undefined, scale: number) => (/^[0-9a-z]{1,8}$/.test(text ?? "") ? parseInt(text!, 36) / scale : NaN);
+
+function encodeBelief({ steps }: Belief) {
+  return steps
+    .map((step) => {
+      if (!step) return "";
+      const { base, draws } = step;
+      const every = Math.max(1, Math.floor(draws.length / DRAWS));
+      const picked = [base, ...draws.filter((_, index) => index % every === 0).slice(0, DRAWS)];
+      return picked
+        .map((draw) => {
+          const shape = draw.shape ? Array.from({ length: KNOTS }, (_, knot) => pack(fromShape(draw.shape!, (knot + 0.5) / KNOTS), 10)) : [];
+          return [pack(draw.capacity, 10), pack(draw.hands, 1), pack(draw.variation, 100), pack(draw.away, 100), pack(draw.awaySpread, 100), ...shape].join(".");
+        })
+        .join("_");
+    })
+    .join("~");
+}
+
+/** The doubts a link carries, or null when it has none or they don't fit the line. */
+export function decodeBelief(fragment: string, line: Line): Belief | null {
+  const text = new URLSearchParams(fragment.replace(/^#/, "")).get("b");
+  if (!text) return null;
+  const steps = text.split("~").map((step) => {
+    const draws = step.split("_").map((draw): Traits => {
+      const [capacity, hands, variation, away, awaySpread, ...shape] = draw.split(".");
+      const waits = shape.map((value) => unpack(value, 10));
+      return { capacity: unpack(capacity, 10), hands: unpack(hands, 1), variation: unpack(variation, 100), away: unpack(away, 100), awaySpread: unpack(awaySpread, 100), ...(waits.length && { shape: waits }) };
+    });
+    const sound = draws.length > 1 && draws.length <= DRAWS + 1 && draws.every(({ shape = [], ...numbers }) => [...Object.values(numbers), ...shape].every(Number.isFinite) && numbers.capacity > 0 && numbers.hands >= 1 && numbers.hands <= 400 && shape.length <= KNOTS);
+    return sound ? { base: draws[0], draws: draws.slice(1) } : null;
+  });
+  return steps.length === line.steps.length && steps.some(Boolean) ? { steps } : null;
+}
+
+export function encodeLine(line: Line, belief: Belief | null = null) {
   const params = new URLSearchParams();
   for (const step of line.steps) params.append("s", `${step.name}:${step.capacity}`);
   const { steps } = line;
@@ -18,6 +62,7 @@ export function encodeLine(line: Line) {
   params.set("unit", line.unit);
   if (line.start) params.set("start", line.start);
   params.set("a", line.arrivals.join(","));
+  if (belief) params.set("b", encodeBelief(belief));
   return params.toString();
 }
 

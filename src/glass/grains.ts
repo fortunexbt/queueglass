@@ -1,7 +1,8 @@
 // The beads. Which vessel a bead is in, and when it may leave, comes from the run and nothing
 // else. This file only decides how a crowd of them gets there: position-based dynamics with a
 // uniform grid, walls from the apparatus, and a gate at each neck that opens for one bead at
-// a time as the run says an item moved on.
+// a time as the run says an item moved on. A bead out of anyone's hands hovers in the bulb. One
+// that is in line sinks to the gate and packs there.
 import { type Apparatus, WALL_UNITS, armLength, armPoint, radiusAt } from "./geometry.ts";
 import { type Flow, movesUntil } from "./flow.ts";
 
@@ -23,7 +24,7 @@ export class Grains {
   private pv: Float32Array;
   private vu: Float32Array;
   private vv: Float32Array;
-  /** The step whose gate holds this bead; `steps` once it is on its way out. */
+  /** The phase this bead is in (see flow.ts), or `2 × steps` once it is on its way out. */
   private stage: Uint8Array;
   private item: Uint32Array;
   private tint: Float32Array;
@@ -31,7 +32,7 @@ export class Grains {
   /** Side arm being travelled, or -1. `along` is the distance along it, or else the next step to pass. */
   private arm: Int8Array;
   private along: Float32Array;
-  /** Which step each item is at, as far as the beads have been told. */
+  /** Which phase each item is in, as far as the beads have been told. */
   private at: Int16Array;
   private move = 0;
   private time = 0;
@@ -94,14 +95,14 @@ export class Grains {
 
   /** The run changed under us: keep beads whose vessel still needs them, move the rest. */
   private reconcile(time: number) {
-    const { steps } = this.flow;
+    const out = this.flow.steps * 2;
     this.at = this.stagesAt(time);
-    const wanted = Array.from({ length: steps }, () => [] as number[]);
-    for (let item = 0; item < this.flow.count; item += 1) if (this.at[item] >= 0 && this.at[item] < steps) for (let copy = 0; copy < this.perItem; copy += 1) wanted[this.at[item]].push(item);
+    const wanted = Array.from({ length: out }, () => [] as number[]);
+    for (let item = 0; item < this.flow.count; item += 1) if (this.at[item] >= 0 && this.at[item] < out) for (let copy = 0; copy < this.perItem; copy += 1) wanted[this.at[item]].push(item);
     const spare: number[] = [];
     for (let bead = 0; bead < this.count; bead += 1) {
       const stage = this.stage[bead];
-      if (stage >= steps) continue;
+      if (stage >= out) continue;
       const item = wanted[stage].pop();
       if (item === undefined) spare.push(bead);
       else this.item[bead] = item;
@@ -110,23 +111,31 @@ export class Grains {
     for (const bead of spare) {
       let stage = this.stage[bead];
       const from = stage;
-      while (stage < steps && (stage === from || !wanted[stage].length)) stage += 1;
+      while (stage < out && (stage === from || !wanted[stage].length)) stage += 1;
       this.stage[bead] = stage;
-      const item = stage < steps ? wanted[stage].pop() : undefined;
+      const item = stage < out ? wanted[stage].pop() : undefined;
       if (item !== undefined) this.item[bead] = item;
     }
     this.fill(wanted);
   }
 
-  /** Lay beads out behind each gate on a hexagonal lattice, oldest nearest the gate. */
+  /** Lay waiting beads out behind each gate on a hexagonal lattice, oldest nearest the gate. */
   private fill(wanted?: number[][]) {
-    const { steps, count } = this.flow;
+    const { count } = this.flow;
+    const out = this.flow.steps * 2;
     if (!wanted) {
-      wanted = Array.from({ length: steps }, () => [] as number[]);
-      for (let item = 0; item < count; item += 1) if (this.at[item] >= 0 && this.at[item] < steps) for (let copy = 0; copy < this.perItem; copy += 1) wanted[this.at[item]].push(item);
+      wanted = Array.from({ length: out }, () => [] as number[]);
+      for (let item = 0; item < count; item += 1) if (this.at[item] >= 0 && this.at[item] < out) for (let copy = 0; copy < this.perItem; copy += 1) wanted[this.at[item]].push(item);
     }
     for (const [stage, items] of wanted.entries()) {
-      const vessel = this.apparatus.vessels[stage];
+      if (stage % 2 === 0) {
+        for (const item of items) {
+          const bead = this.add(0, 0, stage, item);
+          if (bead >= 0) [this.u[bead], this.v[bead]] = this.hover(bead);
+        }
+        continue;
+      }
+      const vessel = this.apparatus.vessels[stage >> 1];
       const pitch = this.size * 2.02;
       let u = this.gateAt(stage);
       let row = 0;
@@ -140,13 +149,23 @@ export class Grains {
         }
         u -= pitch * 0.87;
         row += 1;
-        if (u < vessel.from - 30 && stage > 0) break;
+        if (u < vessel.from - 30 && stage > 1) break;
       }
     }
   }
 
+  /** Where a bead out of anyone's hands drifts to: its own spot in the bulb, on a slow wander. */
+  private hover(bead: number): [number, number] {
+    const { from, to, radius } = this.apparatus.vessels[this.stage[bead] >> 1];
+    // Low-discrepancy, so a crowd spreads out without having to push itself apart.
+    const across = ((bead * 0.7548776662) % 1) * 2 - 1;
+    const along = (bead * 0.5698402909) % 1;
+    const phase = bead * 2.399 + this.time * 1.7;
+    return [from + (to - from) * (0.1 + 0.52 * along) + Math.sin(phase) * 5, across * (radius - WALL_UNITS - this.size) * 0.94 + Math.cos(phase * 0.8) * 4];
+  }
+
   private gateAt(stage: number) {
-    const vessel = this.apparatus.vessels[stage];
+    const vessel = this.apparatus.vessels[stage >> 1];
     return vessel ? vessel.gate - vessel.plug - 1 : Infinity;
   }
 
@@ -159,7 +178,7 @@ export class Grains {
     this.stage[bead] = stage;
     this.item[bead] = item;
     this.arm[bead] = -1;
-    this.along[bead] = stage;
+    this.along[bead] = stage >> 1;
     this.depth[bead] = Math.random();
     this.tint[bead] = this.waited(item);
     return bead;
@@ -191,13 +210,13 @@ export class Grains {
           let u = -8 - this.size;
           for (let bead = Math.max(0, this.count - 400); bead < this.count; bead += 1) if (this.u[bead] < 0) u = Math.min(u, this.u[bead] - this.size * 1.3);
           const bead = this.add(u, (Math.random() - 0.5) * 12, 0, item);
-          if (bead >= 0 && to > 0) this.route(bead, 0, to);
+          if (bead >= 0) this.route(bead, 0, to);
         } else this.release(from, to, item);
       }
     }
   }
 
-  /** The bead nearest the gate leaves, and takes the departing item's identity with it. */
+  /** The bead nearest the gate leaves, and takes the departing item's identity with it. One that joins the queue goes itself. */
   private release(from: number, to: number, item: number) {
     let chosen = -1;
     let own = -1;
@@ -206,10 +225,14 @@ export class Grains {
       if (this.item[bead] === item) own = bead;
       if (chosen < 0 || (this.arm[bead] < 0 && this.u[bead] > this.u[chosen])) chosen = bead;
     }
+    if (to >> 1 === from >> 1) {
+      if (own >= 0 || chosen >= 0) this.stage[own >= 0 ? own : chosen] = to;
+      return;
+    }
     if (chosen < 0) return;
     if (own >= 0 && own !== chosen) this.item[own] = this.item[chosen];
     this.item[chosen] = item;
-    this.route(chosen, from + 1, to);
+    this.route(chosen, (from >> 1) + 1, to);
   }
 
   private route(bead: number, first: number, to: number) {
@@ -252,7 +275,8 @@ export class Grains {
       }
       // Work that skips the vessel ahead turns into its side arm.
       const ahead = along[bead];
-      if (ahead < stage[bead] && ahead < vessels.length) {
+      const home = stage[bead] >> 1;
+      if (ahead < home && ahead < vessels.length) {
         const path = vessels[ahead].arm;
         if (path && u[bead] >= path.from - 4) {
           arm[bead] = ahead;
@@ -263,8 +287,15 @@ export class Grains {
       const wide = radiusAt(apparatus, u[bead]);
       const narrowing = radiusAt(apparatus, u[bead] + 26) / Math.max(1, wide);
       const slack = narrowing < 1 ? (v[bead] * (narrowing - 1)) / 26 : (Math.sin(bead * 12.9898) * wide * 0.5 - v[bead]) * 0.004;
-      vu[bead] += (speed - vu[bead]) * pull;
-      vv[bead] += (speed * slack * 2.4 - vv[bead]) * pull;
+      // Hovering starts once the bead is inside its own bulb.
+      if (stage[bead] % 2 === 0 && home < vessels.length && u[bead] > vessels[home].from) {
+        const [toU, toV] = this.hover(bead);
+        vu[bead] += (Math.max(-90, Math.min(speed, (toU - u[bead]) * 2.2)) - vu[bead]) * pull;
+        vv[bead] += (Math.max(-90, Math.min(90, (toV - v[bead]) * 2.2)) - vv[bead]) * pull;
+      } else {
+        vu[bead] += (speed - vu[bead]) * pull;
+        vv[bead] += (speed * slack * 2.4 - vv[bead]) * pull;
+      }
       u[bead] += vu[bead] * dt;
       v[bead] += vv[bead] * dt;
     }
@@ -292,7 +323,8 @@ export class Grains {
         for (let nu = Math.max(0, cu - 1); nu <= Math.min(columns - 1, cu + 1); nu += 1) {
           for (let nv = Math.max(0, cv - 1); nv <= Math.min(rows - 1, cv + 1); nv += 1) {
             for (let other = heads[nu * rows + nv]; other >= 0; other = next[other]) {
-              if (other <= bead) continue;
+              // Waiting beads sink past the drifting ones: they are at different depths.
+              if (other <= bead || (stage[other] ^ stage[bead]) & 1) continue;
               const du = u[bead] - u[other];
               const dv = v[bead] - v[other];
               const square = du * du + dv * dv;
@@ -346,18 +378,19 @@ export class Grains {
   }
 
   private write() {
-    const { data, u, v, tint, depth, count } = this;
+    const { data, u, v, tint, depth, stage, count } = this;
     for (let bead = 0, at = 0; bead < count; bead += 1, at += STRIDE) {
       data[at] = u[bead];
       data[at + 1] = v[bead];
       data[at + 2] = tint[bead];
-      data[at + 3] = depth[bead];
+      // Above 1, the shader draws the bead hollow.
+      data[at + 3] = depth[bead] + (stage[bead] % 2 === 0 && stage[bead] < this.flow.steps * 2 ? 2 : 0);
     }
   }
 
-  /** Beads per vessel, for the tests. */
+  /** Beads per phase, for the tests. */
   held() {
-    const held = new Array<number>(this.flow.steps + 1).fill(0);
+    const held = new Array<number>(this.flow.steps * 2 + 1).fill(0);
     for (let bead = 0; bead < this.count; bead += 1) held[this.stage[bead]] += 1;
     return held;
   }

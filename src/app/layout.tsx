@@ -1,40 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
+import { Jost } from "next/font/google";
 
 import "./globals.css";
 
-// One family; the width axis does the work a second display face would.
-const archivo = Archivo({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-});
+const jost = Jost({ subsets: ["latin"], variable: "--font-jost" });
 
 const description =
-  "Find the step that limits your team's workflow. Replay real arrivals from your tracker through your steps and see when the backlog clears, and whether one more unit of capacity would clear it sooner.";
+  "Give queueglass the dates your tickets were opened and closed. It works out the line behind them, which days it runs, how much it can clear and how long items sit out of your hands, then tells you the one change most likely to help.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://queueglass.vercel.app"),
-  title: "queueglass · which step is holding your team up?",
+  title: "queueglass: see why your team is slow",
   description,
-  openGraph: {
-    title: "queueglass",
-    description,
-    type: "website",
-  },
-  twitter: { card: "summary_large_image", title: "queueglass", description },
+  openGraph: { title: "See why your team is slow", description, type: "website", siteName: "queueglass" },
+  twitter: { card: "summary_large_image", title: "See why your team is slow", description },
 };
 
-export const viewport: Viewport = {
-  themeColor: "#e3e9eb",
-  colorScheme: "light",
-};
+export const viewport: Viewport = { themeColor: "#ebf0f4", colorScheme: "light", viewportFit: "cover" };
 
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={archivo.variable}>
+    <html lang="en" className={jost.variable}>
       <body>{children}</body>
     </html>
   );

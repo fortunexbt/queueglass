@@ -1,7 +1,8 @@
 // Questions asked of many runs. Every comparison replays the same draws (see random.ts), so a
 // lever's effect is measured item against item instead of average against average.
 import { DAY_NAMES, type OpenDays, WEEKDAYS, calendar, isOpen, openDaysPerWeek } from "./calendar.ts";
-import { type Line } from "./line.ts";
+import { type Belief, possible, scaleCapacity } from "./belief.ts";
+import { type Line, type Step } from "./line.ts";
 import { type Draw, type Run, dailyRate, draw, firstWeekday, periodDays, simulate } from "./simulate.ts";
 
 /** The share of items the page calls "slow": the slowest 15 in 100 take longer than this. */
@@ -26,6 +27,8 @@ export type StepStudy = {
   away: number;
   closed: number;
   queued: number;
+  /** In someone's hands. */
+  worked: number;
   blocked: number;
 };
 
@@ -52,12 +55,12 @@ export function timesThrough(run: Run) {
 
 export class Collector {
   private times: Float64Array[] = [];
-  private totals: { days: number; away: number; closed: number; queued: number; blocked: number; visits: number }[];
+  private totals: { days: number; away: number; closed: number; queued: number; worked: number; blocked: number; visits: number }[];
   private line: Line;
 
   constructor(line: Line) {
     this.line = line;
-    this.totals = line.steps.map(() => ({ days: 0, away: 0, closed: 0, queued: 0, blocked: 0, visits: 0 }));
+    this.totals = line.steps.map(() => ({ days: 0, away: 0, closed: 0, queued: 0, worked: 0, blocked: 0, visits: 0 }));
   }
 
   add(run: Run) {
@@ -76,6 +79,7 @@ export class Collector {
         total.away += ready - enter;
         total.visits += 1;
         total.days += leave - enter;
+        total.worked += run.finish[step][item] - begin;
         total.blocked += leave - run.finish[step][item];
         total.queued += open;
         total.closed += begin - ready - open;
@@ -94,9 +98,9 @@ export class Collector {
     return {
       runs: this.times.length,
       spread: spreadOf(all),
-      steps: this.totals.map(({ visits, days, away, closed, queued, blocked }, step) => {
+      steps: this.totals.map(({ visits, days, away, closed, queued, worked, blocked }, step) => {
         const share = (value: number) => (visits ? value / visits : 0);
-        return { load: load[step], days: share(days), away: share(away), closed: share(closed), queued: share(queued), blocked: share(blocked) };
+        return { load: load[step], days: share(days), away: share(away), closed: share(closed), queued: share(queued), worked: share(worked), blocked: share(blocked) };
       }),
     };
   }
@@ -116,9 +120,9 @@ export function spreadOf(times: Float64Array): Spread {
   };
 }
 
-export function studyLine(line: Line, runs: number, firstSeed = 1) {
+export function studyLine(line: Line, runs: number, belief: Belief | null = null) {
   const collector = new Collector(line);
-  for (let seed = firstSeed; seed < firstSeed + runs; seed += 1) collector.add(simulate(line, seed));
+  for (let seed = 1; seed <= runs; seed += 1) collector.add(simulate(possible(line, belief, seed), seed));
   return collector.result();
 }
 
@@ -127,20 +131,29 @@ export function studyLine(line: Line, runs: number, firstSeed = 1) {
 export type Change =
   | { kind: "capacity"; step: number }
   | { kind: "days"; step: number; open: OpenDays }
+  | { kind: "away"; step: number }
   | { kind: "alike" }
   | { kind: "even" };
 
 export type Lever = {
   change: Change;
   spread: Spread;
-  /** Days saved for the slow items and for the average item. Positive is sooner. */
+  /** Days sooner for the slow items: the middle of the runs, and the range of nine in ten. */
   saved: number;
-  savedMean: number;
-  /** Half-width of the 95% interval on `saved`, from paired runs. */
-  margin: number;
+  low: number;
+  high: number;
+  /** How many of the runs saved at least `worth` days, and how many there were. */
+  helped: number;
+  runs: number;
 };
 
+/** The smallest saving worth the bother: a round number near 2% of what slow items take now. */
+export function worthOf(p85: number) {
+  return [0.1, 0.2, 0.5, 1, 2, 5, 10, 20].reduce((best, step) => (Math.abs(Math.log(step / (p85 * 0.02))) < Math.abs(Math.log(best / (p85 * 0.02))) ? step : best), 0.1);
+}
+
 export const CAPACITY_STEP = 1.1;
+export const AWAY_STEP = 0.9;
 const tenth = (value: number) => Math.max(0.1, Math.round(value * 10) / 10);
 
 /** The same weekly amount spread over different open days. */
@@ -172,25 +185,24 @@ export function applyChange(line: Line, change: Change): Line {
   if (change.kind === "alike") return { ...line, steps: line.steps.map((step) => ({ ...step, variation: Math.round(step.variation * 50) / 100 })) };
   if (change.kind === "even") return { ...line, arrivals: evenArrivals(line) };
   if (change.kind === "days") return reopen(line, change.step, change.open);
-  return {
-    ...line,
-    steps: line.steps.map((step, index) => (index === change.step ? { ...step, capacity: tenth(step.capacity * CAPACITY_STEP) } : step)),
-  };
+  const swap = (step: Step) => (change.kind === "away" ? { ...step, away: step.away * AWAY_STEP, shape: step.shape?.map((wait) => wait * AWAY_STEP) } : scaleCapacity(step, CAPACITY_STEP));
+  return { ...line, steps: line.steps.map((step, index) => (index === change.step ? swap(step) : step)) };
 }
 
 /** A lever that leaves the draws alone can reuse them; one that changes them redraws from the same seed. */
-const keepsDraw = (change: Change) => change.kind === "capacity" || change.kind === "days";
+const keepsDraw = (change: Change) => change.kind === "capacity" || change.kind === "days" || change.kind === "away";
 
-export function candidateChanges(line: Line): Change[] {
+export function candidateChanges(line: Line, belief: Belief | null = null): Change[] {
   const changes: Change[] = line.steps.map((_, step) => ({ kind: "capacity", step }));
-  for (const [step, { open }] of line.steps.entries()) {
+  for (const [step, { open, away }] of line.steps.entries()) {
+    if (away >= 0.5) changes.push({ kind: "away", step });
     if (openDaysPerWeek(open) > 3) continue;
     // One more day, same weekly amount: try each weekday and keep the best.
     let best: { open: OpenDays; p85: number } | null = null;
     for (let weekday = 0; weekday < 7; weekday += 1) {
       if (isOpen(open, weekday) || !isOpen(WEEKDAYS, weekday)) continue;
-      const { p85 } = studyLine(reopen(line, step, open | (1 << weekday)), 6).spread;
-      if (!best || p85 < best.p85) best = { open: open | (1 << weekday), p85 };
+      const { mean } = studyLine(reopen(line, step, open | (1 << weekday)), 6, belief).spread;
+      if (!best || mean < best.p85) best = { open: open | (1 << weekday), p85: mean };
     }
     if (best) changes.push({ kind: "days", step, open: best.open });
   }
@@ -199,49 +211,50 @@ export function candidateChanges(line: Line): Change[] {
   return changes;
 }
 
-/** Rerun the line with one change on the same draws and measure what it saves. */
-export function pullLever(line: Line, change: Change, baseline: { draw: Draw; times: Float64Array }[], firstSeed = 1): Lever {
-  const changed = applyChange(line, change);
-  const saved: number[] = [];
-  let savedMean = 0;
+export type Baseline = { line: Line; draw: Draw; times: Float64Array }[];
+
+export function baselineRuns(line: Line, runs: number, belief: Belief | null = null): Baseline {
+  return Array.from({ length: runs }, (_, index) => {
+    const seed = index + 1;
+    const truth = possible(line, belief, seed);
+    const drawn = draw(truth, seed);
+    return { line: truth, draw: drawn, times: timesThrough(simulate(truth, seed, drawn)) };
+  });
+}
+
+/** Rerun every possible line with one change, on the same draws, and measure what it saves. */
+export function pullLever(change: Change, baseline: Baseline, worth: number): Lever {
+  const slowest = (times: Float64Array) => quantile(times.slice().sort(), SLOW) ?? 0;
   const all: Float64Array[] = [];
-  const slowest = (times: Float64Array) => quantile(times.slice().sort(), SLOW);
-  const mean = (times: Float64Array) => times.reduce((sum, time) => sum + time, 0) / Math.max(1, times.length);
+  const saved = new Float64Array(baseline.length);
   for (const [index, base] of baseline.entries()) {
-    const times = timesThrough(simulate(changed, firstSeed + index, keepsDraw(change) ? base.draw : undefined));
+    const times = timesThrough(simulate(applyChange(base.line, change), index + 1, keepsDraw(change) ? base.draw : undefined));
     all.push(times);
-    saved.push((slowest(base.times) ?? 0) - (slowest(times) ?? 0));
-    savedMean += (mean(base.times) - mean(times)) / baseline.length;
+    saved[index] = slowest(base.times) - slowest(times);
   }
-  const average = saved.reduce((sum, value) => sum + value, 0) / saved.length;
-  const variance = saved.reduce((sum, value) => sum + (value - average) ** 2, 0) / Math.max(1, saved.length - 1);
   const pooled = new Float64Array(all.reduce((sum, times) => sum + times.length, 0));
   let at = 0;
   for (const times of all) {
     pooled.set(times, at);
     at += times.length;
   }
-  return { change, spread: spreadOf(pooled), saved: average, savedMean, margin: 1.96 * Math.sqrt(variance / saved.length) };
+  const helped = saved.reduce((count, value) => count + (value >= worth ? 1 : 0), 0);
+  saved.sort();
+  return { change, spread: spreadOf(pooled), saved: quantile(saved, 0.5), low: quantile(saved, 0.05), high: quantile(saved, 0.95), helped, runs: baseline.length };
 }
 
-export function baselineRuns(line: Line, runs: number, firstSeed = 1) {
-  return Array.from({ length: runs }, (_, index) => {
-    const drawn = draw(line, firstSeed + index);
-    return { draw: drawn, times: timesThrough(simulate(line, firstSeed + index, drawn)) };
-  });
-}
-
-export const rankLevers = (levers: Lever[]) => [...levers].sort((left, right) => right.saved - left.saved || right.savedMean - left.savedMean);
+/** Best odds first, then the bigger saving. */
+export const rankLevers = (levers: Lever[]) => [...levers].sort((left, right) => right.helped - left.helped || right.saved - left.saved);
 
 // The load curve: what happens to time through the line as one step gets busier.
 
 export type LoadPoint = { load: number; capacity: number; p50: number; p85: number };
 export const CURVE_LOADS = [0.3, 0.4, 0.5, 0.6, 0.68, 0.75, 0.81, 0.86, 0.9, 0.94, 0.97, 1, 1.04];
 
-export function loadPoint(line: Line, step: number, load: number, runs: number): LoadPoint {
+export function loadPoint(line: Line, step: number, load: number, runs: number, belief: Belief | null = null): LoadPoint {
   const capacity = (line.steps[step].capacity * loads(line)[step]) / load;
   const steps = line.steps.map((other, index) => (index === step ? { ...other, capacity } : other));
-  const { p50, p85 } = studyLine({ ...line, steps }, runs).spread;
+  const { p50, p85 } = studyLine({ ...line, steps }, runs, belief).spread;
   return { load, capacity, p50, p85 };
 }
 
@@ -296,34 +309,43 @@ export function limitSweep(line: Line, runs: number): LimitPoint[] {
 /** The smallest limit that keeps 95% of the output. */
 export const kneeOf = (points: LimitPoint[]) => points.find((point) => point.share >= 0.95) ?? points.at(-1)!;
 
-// The forecast: when everything taken in by a given day will be out.
+// The forecast: when work that arrives on a given day will be out.
 
 export type Forecast = {
-  /** Chance that it is all done by the end of each day, from the first day it could be. */
+  /** Chance that all of it is done by the end of each day, from the first day it could be. */
   days: { day: number; chance: number }[];
   p50: number;
   p80: number;
   p95: number;
 };
 
-/** `extra` more items land on `period`, on top of what the line recorded. */
-export function forecast(line: Line, period: number, extra: number, runs: number): Forecast {
-  const arrivals = line.arrivals.slice(0, period + 1);
-  arrivals[period] += extra;
-  // Later work can't overtake at a first-come step, so it can be left out.
-  const cut = { ...line, arrivals };
+/**
+ * `batch` more items land on `period`, among everything else the line has to do, before and
+ * after: where items wait outside, later work can get ahead.
+ */
+export function forecast(line: Line, period: number, batch: number, runs: number, belief: Belief | null = null): Forecast {
+  const arrivals = line.arrivals.slice();
+  const last = arrivals.slice(0, period + 1).reduce((sum, count) => sum + count, 0) + batch;
+  arrivals[period] += batch;
+  const loaded = { ...line, arrivals };
   const ends: number[] = [];
   for (let seed = 1; seed <= runs; seed += 1) {
-    const { done } = simulate(cut, seed);
+    const { done, lump } = simulate(possible(loaded, belief, seed), seed);
+    const to = Math.min(done.length, Math.ceil(last / lump));
+    const from = Math.max(0, Math.min(to - 1, Math.floor((last - batch) / lump)));
     let latest = 0;
-    for (const time of done) latest = Math.max(latest, time);
+    for (let item = from; item < to; item += 1) latest = Math.max(latest, done[item]);
     ends.push(latest);
   }
   ends.sort((left, right) => left - right);
   const first = Math.floor(ends[0]);
-  const last = Math.floor(ends.at(-1)!);
+  const final = Math.floor(ends.at(-1)!);
+  let done = 0;
   return {
-    days: Array.from({ length: last - first + 1 }, (_, index) => ({ day: first + index, chance: ends.filter((end) => end < first + index + 1).length / runs })),
+    days: Array.from({ length: final - first + 1 }, (_, index) => {
+      while (done < runs && ends[done] < first + index + 1) done += 1;
+      return { day: first + index, chance: done / runs };
+    }),
     p50: quantile(ends, 0.5),
     p80: quantile(ends, 0.8),
     p95: quantile(ends, 0.95),

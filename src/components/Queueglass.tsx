@@ -3,15 +3,19 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { type Answers, busiestDay } from "@/engine/answers.ts";
+import { type Belief, possible } from "@/engine/belief.ts";
 import { type Line } from "@/engine/line.ts";
-import { decodeLine, encodeLine } from "@/engine/share.ts";
+import { type Dated } from "@/engine/record.ts";
+import { decodeBelief, decodeLine, encodeLine } from "@/engine/share.ts";
 import { periodDays, simulate } from "@/engine/simulate.ts";
-import { type Change, applyChange, reopen } from "@/engine/study.ts";
-import { changeText, days, moment, number, verdict } from "@/engine/words.ts";
+import { type Change, applyChange, reopen, worthOf } from "@/engine/study.ts";
+import { type Report, type Understood } from "@/engine/understand.ts";
+import { days, moment, number, verdict } from "@/engine/words.ts";
 import { buildFlow, dailyCounts } from "@/glass/flow.ts";
+import Backwards from "./Backwards.tsx";
 import Editor from "./Editor.tsx";
 import ForecastRack from "./ForecastRack.tsx";
-import Levers from "./Levers.tsx";
+import Levers, { Vial } from "./Levers.tsx";
 import LimitTrade from "./LimitTrade.tsx";
 import LoadCurve from "./LoadCurve.tsx";
 import Stage, { type Clock } from "./Stage.tsx";
@@ -29,43 +33,48 @@ const media = (query: string) => ({
 const narrow = media("(max-width: 760px)");
 const calm = media("(prefers-reduced-motion: reduce)");
 
+/** A line, the doubts about it when it was inferred, and how it was tested. */
+export type Case = { line: Line; belief: Belief | null; report: Report | null };
+
 /** A run of the line for the glass and the timeline: seed 1, the same one the build used. */
-function watch(line: Line) {
-  const flow = buildFlow(line, simulate(line, 1));
+function watch(line: Line, belief: Belief | null) {
+  const flow = buildFlow(line, simulate(possible(line, belief, 1), 1));
   const span = Math.max(1, Math.ceil(flow.end));
   const counts = dailyCounts(flow, span);
-  return { counts, span, busiest: busiestDay(counts.at(-1)!) };
+  return { counts, span, busiest: busiestDay(counts.total) };
 }
 /** Late on the busiest day, when the most is waiting. */
 const opening = (busiest: number) => busiest + 0.93;
 
-export default function Queueglass({ example, built, children }: { example: Line; built: Answers; children: ReactNode }) {
-  const [line, setLine] = useState(example);
+export default function Queueglass({ example, about, built, children }: { example: Case; about: string; built: Answers; children: ReactNode }) {
   // What the page compares against: the line as it was loaded or last imported.
-  const [original, setOriginal] = useState(example);
+  const [loaded, setLoaded] = useState(example);
+  const [line, setLine] = useState(example.line);
+  const { line: original, belief, report } = loaded;
   const [before, setBefore] = useState(built.study);
   const [generation, setGeneration] = useState(0);
-  const { answers, working, ask, reset } = useAnswers(built);
+  const [trouble, setTrouble] = useState("");
+  const landed = useRef<(result: Understood | { error: string }) => void>(() => {});
+  const { answers, working, progress, ask, reset } = useAnswers(built, useCallback((result) => landed.current(result), []));
   const { study, levers, curve, limits } = answers;
 
   const phone = useSyncExternalStore(narrow.subscribe, narrow.now, () => false);
   const still = useSyncExternalStore(calm.subscribe, calm.now, () => false);
-  const seen = useMemo(() => watch(line), [line]);
-  const first = useMemo(() => watch(original), [original]);
-  const peaks = useMemo(() => first.counts.slice(0, -1).map((counts) => counts.reduce((most, count) => Math.max(most, count), 0)), [first]);
+  const seen = useMemo(() => watch(line, belief), [line, belief]);
+  const first = useMemo(() => watch(original, belief), [original, belief]);
+  const peaks = useMemo(() => first.counts.here.map((counts) => counts.reduce((most, count) => Math.max(most, count), 0)), [first]);
 
   const clock = useRef<Clock>({ time: opening(first.busiest), playing: false, pace: 1 });
   const [day, setDay] = useState(first.busiest);
   const [playing, setPlaying] = useState(false);
   const [pace, setPace] = useState(1);
-  const [extra, setExtra] = useState(0);
+  const [batch, setBatch] = useState(1);
   const [copied, setCopied] = useState("");
   const changed = line !== original;
-  const isExample = original === example;
-  const slow = Math.max(0.5, before.spread.p95);
-  const patience = slow;
+  const isExample = loaded === example;
+  const patience = Math.max(0.5, before.spread.p95);
 
-  const answered = verdict(line, study, levers);
+  const answered = verdict(line, study, levers, report?.backtests);
   const untouched = useRef(true);
 
   const play = useCallback((on: boolean) => {
@@ -82,39 +91,56 @@ export default function Queueglass({ example, built, children }: { example: Line
   // address changes a second, so dragging waits until it settles.
   const settle = useRef(0);
   const adopt = useCallback(
-    (next: Line, settled = true) => {
+    (next: Line, settled = true, doubts = belief) => {
       untouched.current = false;
       setLine(next);
-      ask({ kind: settled ? "line" : "glance", line: next, curveStep: null });
+      if (settled) ask({ kind: "line", line: next, belief: doubts, curveStep: null });
+      else ask({ kind: "glance", line: next, belief: doubts });
       window.clearTimeout(settle.current);
       settle.current = window.setTimeout(() => {
-        const fragment = encodeLine(next);
+        const fragment = encodeLine(next, doubts);
         const url = window.location.href.replace(/#.*$/, "");
-        window.history.replaceState(null, "", fragment === encodeLine(example) ? url : `${url}#${fragment}`);
+        window.history.replaceState(null, "", next === example.line ? url : `${url}#${fragment}`);
       }, 250);
     },
-    [ask, example],
+    [ask, belief, example],
   );
   /** A different line altogether, not a change to this one. */
   const load = useCallback(
-    (next: Line) => {
-      setOriginal(next);
-      setExtra(0);
-      const start = watch(next);
+    (next: Case) => {
+      setLoaded(next);
+      setBatch(1);
+      setTrouble("");
+      setGeneration((count) => count + 1);
+      const start = watch(next.line, next.belief);
       seek(opening(start.busiest));
       if (next === example) {
         reset(built);
         setBefore(built.study);
-        setLine(example);
+        window.clearTimeout(settle.current);
+        setLine(example.line);
         window.history.replaceState(null, "", window.location.href.replace(/#.*$/, ""));
       } else {
-        fresh.current = true;
-        adopt(next);
+        adopt(next.line, true, next.belief);
       }
     },
     [adopt, built, example, reset, seek],
   );
-  const fresh = useRef(false);
+  useEffect(() => {
+    landed.current = (result) => {
+      if ("error" in result) setTrouble(result.error);
+      else {
+        load(result);
+        if (!still) play(true);
+      }
+    };
+  }, [load, play, still]);
+  /** Dates in, a line out. The glass keeps showing the last line until the new one is ready. */
+  const workBackwards = (dated: Dated) => {
+    setTrouble("");
+    ask({ kind: "dates", dated });
+    document.getElementById("glass")?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
+  };
   const [measured, setMeasured] = useState(study);
   if (measured !== study) {
     setMeasured(study);
@@ -126,8 +152,7 @@ export default function Queueglass({ example, built, children }: { example: Line
     const open = () => {
       const shared = decodeLine(window.location.hash);
       if (!shared) return;
-      load(shared);
-      setGeneration((count) => count + 1);
+      load({ line: shared, belief: decodeBelief(window.location.hash, shared), report: null });
     };
     open();
     window.addEventListener("hashchange", open);
@@ -144,11 +169,11 @@ export default function Queueglass({ example, built, children }: { example: Line
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const at = Math.min(line.arrivals.length - 1, Math.floor(day / periodDays(line)));
-      if (untouched.current && at === built.forecast.period && extra === 0) return;
-      ask({ kind: "forecast", line, period: at, extra });
+      if (untouched.current && at === built.forecast.period && batch === 1) return;
+      ask({ kind: "forecast", line, belief, period: at, batch });
     }, 240);
     return () => window.clearTimeout(timer);
-  }, [ask, built, day, extra, line]);
+  }, [ask, batch, belief, built, day, line]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -178,12 +203,14 @@ export default function Queueglass({ example, built, children }: { example: Line
     if (!still) play(true);
   };
   const undo = () => {
-    if (original === example) load(example);
-    else adopt(original);
-    setGeneration((count) => count + 1);
+    if (isExample) load(example);
+    else {
+      adopt(original);
+      setGeneration((count) => count + 1);
+    }
   };
   const copy = async () => {
-    const url = `${window.location.href.replace(/#.*$/, "")}#${encodeLine(line)}`;
+    const url = `${window.location.href.replace(/#.*$/, "")}#${encodeLine(line, belief)}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied("Link copied");
@@ -201,7 +228,7 @@ export default function Queueglass({ example, built, children }: { example: Line
       <header className="top">
         <p className="brand">queueglass</p>
         <nav>
-          <a href="#your-line">Use your own line</a>
+          <a href="#your-line">Use your own dates</a>
           <button type="button" className="plain" onClick={copy}>
             <span role="status">{copied || "Copy a link to this line"}</span>
           </button>
@@ -210,9 +237,16 @@ export default function Queueglass({ example, built, children }: { example: Line
 
       <section id="glass" className="opening" aria-labelledby="verdict">
         <div className="verdict">
-          <h1 id="verdict">{answered.title}</h1>
+          <h1 id="verdict">{progress ? "Working backwards from your dates." : answered.title}</h1>
           <div className="then" aria-live="polite">
-            {changed ? (
+            {progress ? (
+              <>
+                <p>{progress.checking ? "Hiding the last part of the record and checking the line against it." : `Trying out lines until some behave like yours. Step ${progress.step + 1} of ${progress.steps}.`}</p>
+                <progress max={1} value={progress.share} aria-label="Working backwards" />
+              </>
+            ) : trouble ? (
+              <p className="trouble">{trouble}</p>
+            ) : changed ? (
               <>
                 <p>
                   With your change, slow items take <b>{days(study.spread.p85)}</b> instead of <b>{days(before.spread.p85)}</b>.{" "}
@@ -224,7 +258,10 @@ export default function Queueglass({ example, built, children }: { example: Line
               </>
             ) : (
               <>
-                <p>{answered.detail}</p>
+                <p>
+                  {isExample && `${about} `}
+                  {answered.detail}
+                </p>
                 {answered.lever && (
                   <button type="button" className="turn" onClick={() => tryChange(answered.lever!.change)}>
                     {answered.lever.change.kind === "days" ? "Turn that tap" : "Try that change"}
@@ -237,8 +274,8 @@ export default function Queueglass({ example, built, children }: { example: Line
 
         <Stage
           line={line}
+          belief={belief}
           original={original}
-          study={study}
           orientation={phone ? "down" : "across"}
           clock={clock}
           patience={patience}
@@ -271,7 +308,7 @@ export default function Queueglass({ example, built, children }: { example: Line
           <div className="now">
             <time>{moment(line, today)}</time>
             <p>
-              {number(seen.counts.at(-1)![today])} in the line
+              {number(seen.counts.total[today])} in the line
               <button
                 type="button"
                 className="plain"
@@ -285,23 +322,38 @@ export default function Queueglass({ example, built, children }: { example: Line
               </button>
             </p>
           </div>
-          <Timeline line={line} total={seen.counts.at(-1)!} day={today} onSeek={(at) => seek(at + 0.5)} />
+          <Timeline line={line} total={seen.counts.total} day={today} onSeek={(at) => seek(at + 0.5)} />
         </div>
       </section>
 
       <main>
+        {belief && (
+          <section id="dates" className="part whole" aria-labelledby="dates-title">
+            <div className="lead">
+              <h2 id="dates-title">What the dates gave away</h2>
+              <p>
+                Nobody told me how this line works. I had the dates each item moved and tried {report ? `${number(report.sims)} lines` : "hundreds of lines"} until I had 40 that would leave the same dates behind. Each tick is one of those. Where they bunch up, the dates settle it. Where they spread out, they can&rsquo;t.
+              </p>
+            </div>
+            <Backwards line={original} belief={belief} report={report} />
+          </section>
+        )}
         <section className="part" aria-labelledby="levers-title">
           <div className="lead">
             <h2 id="levers-title">One change at a time</h2>
             <p>
-              Each row reruns the whole {line.arrivals.length > 1 ? "record" : "line"} with one thing different, on the same jobs in the same order, so what you see is the change and not luck.
+              {belief ? "Every change is tried on all 40 lines that fit your dates." : "Every change is tried on 40 runs of the line."} Each rerun has the same jobs in the same order, so what you see is the change and not luck.
             </p>
-            <p>
-              A vial holds 100 beads, one for each item in a hundred, quickest on the left. Darker beads waited longer. The mark is where the slowest 15 begin.
-            </p>
+            <p>A blue bead is a line where the slowest 15 in 100 finish at least {days(worthOf(study.spread.p85))} sooner.</p>
+            <figure>
+              <Vial dots={study.spread.dots} patience={patience} label={`Half are through in ${days(study.spread.p50)}, 85 in 100 in ${days(study.spread.p85)}`} />
+              <figcaption>
+                Today: 100 items, quickest on the left, darker the longer they took. Half are out in {days(study.spread.p50)}. The slowest 15 start at the mark, {days(study.spread.p85)}.
+              </figcaption>
+            </figure>
           </div>
           <div data-busy={working || undefined}>
-            <Levers line={line} study={study} levers={levers} patience={patience} onTry={tryChange} />
+            <Levers line={line} study={study} levers={levers} lead={answered.lever?.change} onTry={tryChange} />
           </div>
         </section>
 
@@ -311,15 +363,15 @@ export default function Queueglass({ example, built, children }: { example: Line
             <p>A step that is always busy has no slack to absorb a bad day, so waiting climbs slowly and then all at once. This is that curve for your step, run at 13 loads with your arrivals.</p>
             <p>Drag the blue bead to change the step&rsquo;s capacity.</p>
           </div>
-          <LoadCurve line={line} study={study} curve={curve} patience={patience} onStep={(step) => ask({ kind: "curve", line, step })} onCapacity={setCapacity} />
+          <LoadCurve line={line} study={study} curve={curve} patience={patience} onStep={(step) => ask({ kind: "curve", line, belief, step })} onCapacity={setCapacity} />
         </section>
 
         <section className="part" aria-labelledby="forecast-title">
           <div className="lead">
             <h2 id="forecast-title">When will it be done?</h2>
-            <p>160 runs of the line up to this day, each with different luck. A tube fills as more of them finish.</p>
+            <p>160 runs from the day under the playhead, each with different luck{belief ? " and a different one of the lines that fit" : ""}. A tube fills as more of them finish.</p>
           </div>
-          <ForecastRack line={line} day={Math.floor(answers.forecast.period * periodDays(line))} waiting={seen.counts.at(-1)![Math.min(seen.span - 1, (answers.forecast.period + 1) * periodDays(line) - 1)] ?? 0} extra={extra} result={answers.forecast.result} busy={answers.forecast.extra !== extra} onExtra={setExtra} />
+          <ForecastRack line={line} day={Math.floor(answers.forecast.period * periodDays(line))} batch={batch} result={answers.forecast.result} busy={answers.forecast.batch !== batch} onBatch={setBatch} />
         </section>
 
         <section className="part flip" aria-labelledby="limit-title">
@@ -338,19 +390,17 @@ export default function Queueglass({ example, built, children }: { example: Line
           <Editor
             key={generation}
             line={line}
-            modelSlow={study.spread.p85}
             isExample={isExample && !changed}
-            onChange={(next, replaced) => (replaced ? load(next) : adopt(next))}
-            onExample={() => {
-              load(example);
-              setGeneration((count) => count + 1);
-            }}
+            onChange={adopt}
+            onReplace={(next) => load({ line: next, belief: null, report: null })}
+            onDates={workBackwards}
+            onExample={() => load(example)}
           />
         </section>
         {children}
       </main>
       <p className="sr-only" role="status">
-        {changed && !working ? `${changeText(line, levers[0].change) && answered.title} Slow items take ${days(study.spread.p85)}.` : ""}
+        {changed && !working ? `Slow items now take ${days(study.spread.p85)}.` : ""}
       </p>
     </>
   );

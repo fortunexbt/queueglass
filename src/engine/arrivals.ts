@@ -1,23 +1,15 @@
 // Turns whatever comes out of a tracker into arrivals per period: a column of counts, dated
 // counts, a column of dates, a whole CSV export from GitHub, Jira or Linear, or `gh --json`.
-import { DAY_NAMES, type OpenDays, openDaysPerWeek } from "./calendar.ts";
-import { MAX_PERIODS, type Unit } from "./line.ts";
+import { DAY_NAMES, type OpenDays } from "./calendar.ts";
+import { MAX_PERIODS, NAME_LENGTH, STEP_COUNT, type Unit } from "./line.ts";
+import { type Dated } from "./record.ts";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const DAY_MS = 86_400_000;
 export const FILE_LIMIT = 20_000_000;
 
-/** What the finish dates in an export say about the last step and the whole line. */
-export type Finished = {
-  count: number;
-  /** Days from created to finished, as the tracker recorded them. */
-  p50: number;
-  p85: number;
-  /** Weekdays that saw finishes in at least half the weeks, and a busy open day's count. */
-  open: OpenDays;
-  perOpenDay: number;
-};
-export type Arrivals = { arrivals: number[]; start: string | null; skipped: number; finished: Finished | null };
+/** `dated` is there when rows carry more than one date each, which is enough to infer the steps. */
+export type Arrivals = { arrivals: number[]; start: string | null; skipped: number; dated: Dated | null };
 
 /**
  * The calendar date at the start of a value, as days since 1970-01-01, or null. Reads ISO
@@ -71,8 +63,9 @@ export function parseTable(text: string): string[][] {
 }
 
 const plain = (header: string) => header.toLowerCase().replace(/[^a-z]/g, "");
-const CREATED = ["created", "createdat", "createddate", "createdon", "datecreated", "opened", "openedat"];
-const FINISHED = ["completed", "completedat", "completeddate", "mergedat", "merged", "resolved", "resolveddate", "resolutiondate", "closedat", "closed", "closeddate", "finished", "done"];
+const CREATED = ["created", "createdat", "createddate", "createdon", "datecreated", "opened", "openedat", "reported", "reportedat", "submitted", "submittedat", "requested", "received"];
+/** Dates that say nothing about when an item moved on. */
+const NOT_EVENTS = /updated|modified|due|target|estimate|synced|viewed|archived|birth|sprint|cycle/;
 const COUNT = /^\d+$/;
 
 export function parseArrivals(text: string, unit: Unit): Arrivals | { error: string } {
@@ -91,11 +84,9 @@ export function parseArrivals(text: string, unit: Unit): Arrivals | { error: str
   const header = (rows[0] ?? []).map(plain);
   const find = (names: string[]) => names.map((name) => header.indexOf(name)).find((index) => index >= 0) ?? -1;
   const created = find(CREATED);
-  const finished = find(FINISHED);
 
   const counts: number[] = [];
   const dated: [day: number, count: number][] = [];
-  const pairs: [created: number, finished: number][] = [];
   let skipped = 0;
   // A header that names the created column settles it. Otherwise go by what each row holds.
   const export_ = created >= 0 && header.length > 1 && rows.slice(1).some((row) => parseDay(row[created] ?? "") !== null && !COUNT.test(row.at(-1) ?? ""));
@@ -107,8 +98,6 @@ export function parseArrivals(text: string, unit: Unit): Arrivals | { error: str
         continue;
       }
       dated.push([day, 1]);
-      const end = finished >= 0 ? parseDay(row[finished] ?? "") : null;
-      if (end !== null && end >= day) pairs.push([day, end]);
       continue;
     }
     const last = row.at(-1) ?? "";
@@ -122,7 +111,7 @@ export function parseArrivals(text: string, unit: Unit): Arrivals | { error: str
   if (!counts.length && !dated.length) return { error: "No counts or dates found. Paste one number per line, a column of dates or a whole CSV export." };
   if (counts.length) {
     if (counts.length > MAX_PERIODS) return { error: `That is ${counts.length} ${unit}s. The limit is ${MAX_PERIODS}.` };
-    return { arrivals: counts, start: null, skipped, finished: null };
+    return { arrivals: counts, start: null, skipped, dated: null };
   }
   const size = unit === "week" ? 7 : 1;
   // Weeks start on Monday; 1970-01-01 was a Thursday.
@@ -138,7 +127,7 @@ export function parseArrivals(text: string, unit: Unit): Arrivals | { error: str
   if (periods > MAX_PERIODS) return { error: `Those dates span ${periods} ${unit}s. The limit is ${MAX_PERIODS}.${unit === "day" ? " Count per week instead." : ""}` };
   const arrivals = new Array<number>(periods).fill(0);
   for (const [day, count] of dated) arrivals[(bucket(day) - first) / size] += count;
-  return { arrivals, start: formatDay(first), skipped, finished: summarise(pairs) };
+  return { arrivals, start: formatDay(first), skipped, dated: export_ ? eventsOf(rows, created) : null };
 }
 
 /** The count reached or beaten on one open day in ten: a busy day, not a record. */
@@ -157,24 +146,32 @@ export function openDaysOf(counts: Map<number, number>, first: number, last: num
   return open || 31;
 }
 
-function summarise(pairs: [number, number][]): Finished | null {
-  if (pairs.length < 5) return null;
-  const days = pairs.map(([from, to]) => to - from).sort((left, right) => left - right);
-  const counts = new Map<number, number>();
+const quantile = (values: number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor(values.length * share)];
+
+/** Every column that holds an event date, in the order the events usually happen. */
+function eventsOf(rows: string[][], created: number): Dated | null {
+  const [header, ...body] = rows;
+  const parsed = body.map((row) => row.map((cell) => parseDay(cell) ?? -1)).filter((days) => days[created] >= 0);
+  const columns = header
+    .map((name, column) => {
+      const lags = parsed.filter((days) => days[column] >= 0).map((days) => days[column] - days[created]);
+      return { name, column, count: lags.length, lag: lags.length ? quantile(lags, 0.5) : 0, days: lags };
+    })
+    .filter(({ name, column, count, lag }) => column === created || (count >= 40 && lag >= 0 && !NOT_EVENTS.test(plain(name))))
+    .sort((a, b) => Number(b.column === created) - Number(a.column === created) || a.lag - b.lag || a.days.reduce((sum, lag) => sum + lag, 0) / a.count - b.days.reduce((sum, lag) => sum + lag, 0) / b.count);
+  // Closed and merged, or resolved and done, are often one event under two names.
+  const events = columns.filter((event, index) => !columns.slice(0, index).some((earlier) => earlier.column !== created && parsed.filter((days) => days[earlier.column] >= 0 && Math.abs(days[earlier.column] - days[event.column]) <= 0).length > event.count * 0.9)).slice(0, STEP_COUNT[1] + 1);
+  if (events.length < 2) return null;
   let first = Infinity;
   let last = -Infinity;
-  for (const [, day] of pairs) {
-    counts.set(day, (counts.get(day) ?? 0) + 1);
-    first = Math.min(first, day);
-    last = Math.max(last, day);
+  for (const days of parsed) {
+    first = Math.min(first, days[created]);
+    for (const { column } of events) last = Math.max(last, days[column]);
   }
-  const open = openDaysOf(counts, first, last);
-  const onOpenDays = [...counts].filter(([day]) => (open >> ((day + 3) % 7)) & 1).map(([, count]) => count);
   return {
-    count: pairs.length,
-    p50: days[Math.floor(days.length * 0.5)],
-    p85: days[Math.floor(days.length * 0.85)],
-    open,
-    perOpenDay: openDaysPerWeek(open) ? busyDay(onOpenDays) : 1,
+    names: events.map(({ name }) => name.replace(/[_-]?at$/i, "").replace(/([a-z])([A-Z])/g, "$1 $2").trim().replace(/^./, (letter) => letter.toUpperCase()).slice(0, NAME_LENGTH)),
+    rows: parsed.map((days) => Int32Array.from(events, ({ column }) => (days[column] >= 0 ? days[column] - first : -1))),
+    first,
+    end: last - first + 1,
   };
 }

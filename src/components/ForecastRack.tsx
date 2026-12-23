@@ -2,11 +2,11 @@
 
 import { type Line } from "@/engine/line.ts";
 import { type Forecast } from "@/engine/study.ts";
-import { dateOf, moment, number } from "@/engine/words.ts";
+import { dateOf, moment } from "@/engine/words.ts";
 
 /** One tube a day, filled to the chance that everything is done by the end of it. */
-export default function ForecastRack({ line, day, waiting, extra, result, busy, onExtra }: { line: Line; day: number; waiting: number; extra: number; result: Forecast; busy: boolean; onExtra: (extra: number) => void }) {
-  const first = Math.max(day, result.days[0].day - 1);
+export default function ForecastRack({ line, day, batch, result, busy, onBatch }: { line: Line; day: number; batch: number; result: Forecast; busy: boolean; onBatch: (batch: number) => void }) {
+  const first = day;
   const span = result.days.at(-1)!.day - first + 1;
   const size = Math.max(1, Math.ceil(span / 14));
   const tubes = Array.from({ length: Math.ceil(span / size) }, (_, index) => {
@@ -19,17 +19,17 @@ export default function ForecastRack({ line, day, waiting, extra, result, busy, 
     const text = (options: Intl.DateTimeFormatOptions) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...options });
     return [text({ weekday: "short" }), text({ day: "numeric", month: "short" })];
   };
-  const change = (value: number) => onExtra(Math.min(20_000, Math.max(0, Math.round(value) || 0)));
+  const change = (value: number) => onBatch(Math.min(20_000, Math.max(1, Math.round(value) || 1)));
 
   return (
     <div className="forecast" data-busy={busy || undefined}>
       <p className="ask">
-        On {moment(line, day)} there are {number(waiting)} items in the line. If{" "}
+        If{" "}
         <label>
-          <span className="sr-only">Extra items</span>
-          <input type="number" inputMode="numeric" min={0} max={20_000} step={10} value={extra} onChange={(event) => change(event.target.valueAsNumber)} />
+          <span className="sr-only">Items that arrive</span>
+          <input type="number" inputMode="numeric" min={1} max={20_000} value={batch} onChange={(event) => change(event.target.valueAsNumber)} />
         </label>{" "}
-        more land that day, when is it all done?
+        more {batch === 1 ? "item arrives" : "items arrive"} on {moment(line, day)}, when {batch === 1 ? "is it" : "are they all"} done?
       </p>
       <p className="by">
         80% chance by <b>{moment(line, result.p80)}</b>

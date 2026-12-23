@@ -6,14 +6,17 @@
 // The likelihood of a queue like this has no usable form, so the inference is by simulation:
 // approximate Bayesian computation, with a regression that learns which summaries of the record
 // speak to which parameter (Fearnhead and Prangle, 2012) and a local-linear correction
-// (Beaumont, Zhang and Balding, 2002). The answer is a set of steps that could all have
+// (Beaumont, Zhang and Balding, 2002). The outside wait has no assumed shape: for every
+// candidate step it is whatever makes the simulated times match the recorded ones, so a
+// candidate is judged only on what its queue does. The answer is a set of steps that could all have
 // produced the record, so what the record can't settle stays visibly unsettled.
 import { DAY_NAMES, type OpenDays, calendar, isOpen, openDaysPerWeek } from "./calendar.ts";
-import { type Random, jobSizes, normal, stream } from "./random.ts";
+import { type Random, fromShape, jobSizes, normal, stream } from "./random.ts";
 
 /** Days counted from the first arrival. `left` is -1 for items still there when the record ends. */
 export type StepRecord = { reached: Int32Array; left: Int32Array; end: number; firstWeekday: number };
-export type Traits = { capacity: number; hands: number; variation: number; away: number; awaySpread: number };
+/** `shape` holds the outside wait's percentiles; `away` and `awaySpread` sum it up. */
+export type Traits = { capacity: number; hands: number; variation: number; away: number; awaySpread: number; shape?: number[] };
 export type Inferred = {
   open: OpenDays;
   draws: Traits[];
@@ -22,8 +25,10 @@ export type Inferred = {
   sims: number;
 };
 
-const KEYS = ["capacity", "hands", "variation", "away", "awaySpread"] as const;
-const SIZE = KEYS.length;
+/** Searched: how busy the step is, log hands, variation. */
+const SIZE = 3;
+const KNOTS = 24;
+const STRETCH = 1.4;
 
 /** The weekdays that carry the work: at least a fifth of an even share of a five-day week. */
 export function inferOpenDays({ left, firstWeekday }: StepRecord): OpenDays {
@@ -45,14 +50,21 @@ export function replayStep(record: StepRecord, open: OpenDays, traits: Traits, r
   const count = reached.length;
   const { openTime, closingTime, nextOpen } = calendar(open, firstWeekday);
   const ready = new Float64Array(count);
-  for (let item = 0; item < count; item += 1) ready[item] = reached[item] + random() + traits.away * Math.exp(traits.awaySpread * normal(random));
-  const order = Uint32Array.from(ready.keys()).sort((left, right) => ready[left] - ready[right]);
+  // Time and item share one number, so the order comes from a plain numeric sort.
+  const order = new Float64Array(count);
+  for (let item = 0; item < count; item += 1) {
+    const away = traits.shape ? fromShape(traits.shape, random()) : traits.away * Math.exp(traits.awaySpread * normal(random));
+    ready[item] = reached[item] + random() + away;
+    order[item] = Math.floor(Math.min(8000, ready[item]) * 1e6) * count + item;
+  }
+  order.sort();
   const sizes = jobSizes(random, traits.variation, count);
   const hands = Math.max(1, Math.round(traits.hands));
   const work = hands / traits.capacity;
   // A binary heap of when each hand is next free.
   const free = new Float64Array(hands).fill(-Infinity);
-  for (const item of order) {
+  for (const key of order) {
+    const item = key % count;
     const begin = nextOpen(Math.max(ready[item], free[0]));
     const leave = Math.max(begin, closingTime(openTime(begin) + sizes[item] * work));
     out[item] = leave < end ? Math.floor(leave) : -1;
@@ -114,31 +126,33 @@ export function summarise(record: StepRecord, left: Int32Array, open: OpenDays):
   const third = Math.max(1, Math.floor(ranked.length / 3));
   const share = (days: number[]) => days.reduce((sum, at) => sum + outputs[at], 0) / Math.max(1, days.reduce((sum, at) => sum + stocks[at], 0));
   // Do items that arrive into a crowd take longer? Only queueing does that.
-  const crowd: [number, number][] = [];
+  const crowds = Float64Array.from(reached, (day) => stockAt[day]).sort();
+  const typical = quantile(crowds, 0.5);
+  const waited = [0, 0];
+  const met = [0, 0];
   let overtaken = 0;
   let pairs = 0;
   for (let item = 0; item < reached.length; item += 1) {
     if (left[item] < 0) continue;
-    crowd.push([stockAt[reached[item]], left[item] - reached[item]]);
-    for (const ahead of [3, 17]) {
+    const side = stockAt[reached[item]] > typical ? 1 : 0;
+    waited[side] += left[item] - reached[item];
+    met[side] += 1;
+    for (let ahead = 3; ahead <= 17; ahead += 14) {
       const other = item + ahead;
       if (other >= reached.length || reached[other] === reached[item]) continue;
       pairs += 1;
       if (left[other] >= 0 && left[other] < left[item]) overtaken += 1;
     }
   }
-  crowd.sort((a, b) => a[0] - b[0]);
-  const half = Math.max(1, crowd.length >> 1);
-  const gapOf = (part: [number, number][]) => mean(part.map(([, gap]) => gap));
-  const half1 = gaps.length ? Math.log1p(gapOf(crowd.slice(-half))) - Math.log1p(gapOf(crowd.slice(0, half))) : 0;
+  const crowding = Math.log1p(waited[1] / Math.max(1, met[1])) - Math.log1p(waited[0] / Math.max(1, met[0]));
   let early = 0;
   for (let day = 0; day < end / 2; day += 1) early += departures[day];
   return Float64Array.of(
-    ...[0.05, 0.15, 0.3, 0.5, 0.7, 0.85, 0.95].map((at) => Math.log1p(quantile(sorted, at))),
-    Math.log1p(mean(gaps)),
+    Math.log1p(quantile(sorted, 0.15)),
+    Math.log1p(quantile(sorted, 0.5)),
+    Math.log1p(quantile(sorted, 0.85)),
     closed / reached.length,
     early / Math.max(1, closed),
-    Math.log1p(mo),
     Math.sqrt(varO / Math.max(1, outputs.length)) / Math.max(1e-6, mo),
     Math.log1p(quantile(byOutput, 0.75)),
     Math.log1p(quantile(byOutput, 0.95)),
@@ -146,32 +160,68 @@ export function summarise(record: StepRecord, left: Int32Array, open: OpenDays):
     varO && varS ? cross / Math.sqrt(varO * varS) : 0,
     varO ? serial / varO : 0,
     Math.log((share(ranked.slice(-third)) + 0.01) / (share(ranked.slice(0, third)) + 0.01)),
-    half1,
+    crowding,
     pairs ? overtaken / pairs : 0,
   );
 }
 
-type Prior = { low: number[]; high: number[] };
+/**
+ * Evenly spaced percentiles of the time items spend at a step, counting the ones that are still
+ * there (Kaplan and Meier, 1958). Leaving them out would make every step look faster than it is.
+ */
+export function lifetimes({ reached, end }: StepRecord, left: Int32Array, knots = KNOTS) {
+  const gone = new Float64Array(end + 1);
+  const watched = new Float64Array(end + 1);
+  for (let item = 0; item < reached.length; item += 1) {
+    if (left[item] >= 0) gone[left[item] - reached[item]] += 1;
+    watched[(left[item] >= 0 ? left[item] : end) - reached[item]] += 1;
+  }
+  const out = new Float64Array(knots);
+  let atRisk = reached.length;
+  let staying = 1;
+  let knot = 0;
+  let longest = 0;
+  for (let days = 0; days <= end && knot < knots; days += 1) {
+    if (gone[days]) {
+      staying *= 1 - gone[days] / atRisk;
+      longest = days;
+      while (knot < knots && 1 - staying >= (knot + 0.5) / knots) out[knot++] = days;
+    }
+    atRisk -= watched[days];
+  }
+  return out.fill(longest, knot);
+}
 
-/** Wide limits, in the units the search runs in: logs of capacity, hands and median wait. */
+/** `rate` is what the step finishes on an open day, which turns busyness into capacity. */
+type Prior = { low: number[]; high: number[]; rate: number };
+
+/** Wide limits, in the units the search runs in. */
 function priorFor(record: StepRecord, open: OpenDays): Prior {
   const { reached, left, end, firstWeekday } = record;
   const closed = left.reduce((count, day) => count + (day >= 0 ? 1 : 0), 0);
   let openCount = 0;
-  const perDay = new Float64Array(end);
-  for (const day of left) if (day >= 0) perDay[day] += 1;
   for (let day = 0; day < end; day += 1) if (isOpen(open, (day + firstWeekday) % 7)) openCount += 1;
   const rate = Math.max(0.05, closed / Math.max(1, openCount));
-  const busiest = perDay.reduce((most, count) => Math.max(most, count), 0);
   const gaps = Float64Array.from([...reached.keys()].filter((item) => left[item] >= 0), (item) => left[item] - reached[item]).sort();
   const slow = Math.max(1, quantile(gaps, 0.85));
   return {
-    low: [Math.log(rate * 0.8), 0, 0, Math.log(0.03), 0.05],
-    high: [Math.log(Math.max(rate * 8, busiest * 1.6)), Math.log(Math.min(400, Math.max(3, rate * slow * 1.5))), 1.8, Math.log(slow * 1.3), 1.8],
+    low: [0.1, 0, 0],
+    high: [1.08, Math.log(Math.min(400, Math.max(3, rate * slow))), 1.8],
+    rate,
   };
 }
 
-const toTraits = (point: ArrayLike<number>): Traits => ({ capacity: Math.exp(point[0]), hands: Math.max(1, Math.round(Math.exp(point[1]))), variation: point[2], away: Math.exp(point[3]), awaySpread: point[4] });
+function toTraits(point: ArrayLike<number>, shape: ArrayLike<number>, rate: number): Traits {
+  const away = fromShape(shape, 0.5);
+  return {
+    capacity: rate / point[0],
+    hands: Math.max(1, Math.round(Math.exp(point[1]))),
+    variation: point[2],
+    away,
+    awaySpread: Math.min(3, Math.max(0, Math.log((fromShape(shape, 0.84) + 0.1) / (away + 0.1)))),
+    shape: Array.from(shape),
+  };
+}
 
 /** Solve A x = b for several right-hand sides, A symmetric positive definite. */
 function solve(matrix: Float64Array[], right: Float64Array[]) {
@@ -245,7 +295,7 @@ function learn(inputs: Float64Array[], points: Float64Array[], weights: Float64A
 }
 
 export type Effort = { pilot: number; rounds: number; perRound: number; draws: number };
-export const EFFORT: Effort = { pilot: 700, rounds: 2, perRound: 700, draws: 40 };
+export const EFFORT: Effort = { pilot: 400, rounds: 2, perRound: 300, draws: 40 };
 
 /** Yields its progress from 0 to 1, then returns what it found. */
 export function* inferStep(record: StepRecord, seed: number, effort = EFFORT, open = inferOpenDays(record)): Generator<number, Inferred> {
@@ -254,13 +304,30 @@ export function* inferStep(record: StepRecord, seed: number, effort = EFFORT, op
   const observed = summarise(record, record.left, open);
   const sims = effort.pilot + effort.rounds * effort.perRound;
   const out = new Int32Array(record.reached.length);
+  const recorded = lifetimes(record, record.left);
+  // Whatever the step's own queue and closed days don't explain is outside wait. Two rounds of
+  // moving each percentile by its error settle it.
+  const settle = (point: ArrayLike<number>, rounds = 2, goal = recorded) => {
+    const shape = Float64Array.from(typical);
+    for (let round = 0; round < rounds; round += 1) {
+      const simulated = lifetimes(record, replayStep(record, open, toTraits(point, shape, prior.rate), random, out));
+      let above = 0;
+      for (let knot = 0; knot < KNOTS; knot += 1) {
+        // Nobody waits outside for longer than the whole visit took.
+        above = shape[knot] = Math.max(above, Math.min(goal[knot], shape[knot] + goal[knot] - simulated[knot]));
+      }
+    }
+    return shape;
+  };
+  let typical = Float64Array.from(recorded);
+  typical = settle([0.02, 0, 0], 4);
   let points: Float64Array[] = [];
   let inputs: Float64Array[] = [];
   let weights: number[] = [];
   let run = 0;
   const trial = (point: Float64Array, weight: number) => {
     points.push(point);
-    inputs.push(summarise(record, replayStep(record, open, toTraits(point), random, out), open));
+    inputs.push(summarise(record, replayStep(record, open, toTraits(point, settle(point), prior.rate), random, out), open));
     weights.push(weight);
     run += 1;
   };
@@ -273,7 +340,12 @@ export function* inferStep(record: StepRecord, seed: number, effort = EFFORT, op
   let keptWeights: number[] = [];
   const narrow = (share: number) => {
     const model = learn(inputs, points, Float64Array.from(weights));
-    const goal = model.predict(observed);
+    // A real record is never quite like a simulated one. Where it lies outside everything that was
+    // simulated, the nearest simulated value stands in, or the regression would be guessing.
+    const goal = model.predict(observed.map((value, column) => {
+      const seen = Float64Array.from(inputs, (input) => input[column]).sort();
+      return Math.min(quantile(seen, 0.98), Math.max(quantile(seen, 0.02), value));
+    }));
     const guesses = inputs.map(model.predict);
     const spread = Float64Array.from({ length: SIZE }, (_, key) => {
       const values = guesses.map((guess) => guess[key]);
@@ -311,10 +383,26 @@ export function* inferStep(record: StepRecord, seed: number, effort = EFFORT, op
       trial(point, 1 / chance);
       if (sim % 8 === 7) yield run / sims;
     }
-    const most = [...weights].sort((a, b) => a - b)[Math.floor(weights.length * 0.98)];
+    // Capped, so that no handful of looks can speak for all of them.
+    const most = 4 * [...weights].sort((a, b) => a - b)[weights.length >> 1];
     weights = weights.map((weight) => Math.min(weight, most) / most);
   }
   narrow(0.3);
+  // On simulated records the ranges came out too narrow, holding the truth about eight times in
+  // ten instead of nine. This stretch corrects it, and tests/infer.test.ts holds it to that.
+  for (let key = 0; key < SIZE; key += 1) {
+    const middle = quantile(Float64Array.from(kept, (point) => point[key]).sort(), 0.5);
+    for (const point of kept) point[key] = Math.min(prior.high[key], Math.max(prior.low[key], middle + STRETCH * (point[key] - middle)));
+  }
+
+  // The record is one sample of what could have happened. Resampling its items for each draw puts
+  // that luck into the outside wait, and so does not knowing the hour within a day.
+  const redrawn = () => {
+    const picks = Int32Array.from(record.reached, () => Math.floor(random() * record.reached.length)).sort();
+    const goal = lifetimes({ ...record, reached: picks.map((item) => record.reached[item]) }, picks.map((item) => record.left[item]));
+    const hour = random() - 0.5;
+    return goal.map((value) => Math.max(0, value + hour));
+  };
 
   // Systematic resampling: the draws carry the weights from here on.
   const draws: Traits[] = [];
@@ -322,7 +410,7 @@ export function* inferStep(record: StepRecord, seed: number, effort = EFFORT, op
   const start = random();
   for (let slot = 0, at = 0, sum = keptWeights[0] / total; slot < effort.draws; slot += 1) {
     while (sum < (slot + start) / effort.draws && at < kept.length - 1) sum += keptWeights[(at += 1)] / total;
-    draws.push(toTraits(kept[at]));
+    draws.push(toTraits(kept[at], settle(kept[at], 4, redrawn()), prior.rate));
   }
   for (let at = draws.length - 1; at > 0; at -= 1) {
     const other = Math.floor(random() * (at + 1));
@@ -348,7 +436,7 @@ export function finish<Result>(work: Generator<unknown, Result>): Result {
 }
 
 /** The middle of the draws and the range that holds nine in ten of them. */
-export function rangeOf(draws: Traits[], key: keyof Traits): { low: number; middle: number; high: number } {
+export function rangeOf(draws: Traits[], key: Exclude<keyof Traits, "shape">): { low: number; middle: number; high: number } {
   const sorted = Float64Array.from(draws, (draw) => draw[key]).sort();
   return { low: quantile(sorted, 0.05), middle: quantile(sorted, 0.5), high: quantile(sorted, 0.95) };
 }

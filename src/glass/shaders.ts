@@ -198,8 +198,9 @@ void main() {
   if (cover <= 0.0) discard;
   float inside = min(1.0, d);
   float path = 2.0 * sqrt(1.0 - inside * inside);
+  bool hollow = depth > 1.5;
   // Beer and Lambert: the dye gets stronger with waiting, and the middle of a ball is thicker.
-  float dose = (0.32 + 3.6 * clamp(waited, 0.0, 1.15)) * (0.42 + 0.4 * path) * mix(0.9, 1.12, depth);
+  float dose = (0.32 + 3.6 * clamp(waited, 0.0, 1.15)) * (0.42 + 0.4 * path) * mix(0.9, 1.12, fract(depth));
   vec3 through = exp(-vec3(${ABSORB.map(float).join(", ")}) * dose);
   // A ball lens gathers the table's light into its middle and starves its rim.
   float lens = mix(0.42, 1.06, smoothstep(1.0, 0.55, inside));
@@ -207,6 +208,13 @@ void main() {
   float focus = smoothstep(0.5, 0.0, length(at - away * 0.42)) * 0.5;
   float glint = smoothstep(0.2, 0.08, length(at + away * 0.45));
   vec3 c = through * lens + sqrt(through) * focus * 0.55 + vec3(glint * 0.75);
+  if (hollow) {
+    // Out of anyone's hands: a bubble. All shell, so the light goes straight through its middle.
+    float shell = smoothstep(0.5, 0.95, inside);
+    vec3 skin = exp(-vec3(${ABSORB.map(float).join(", ")}) * (0.25 + 2.6 * clamp(waited, 0.0, 1.15)));
+    c = skin * mix(1.0, 0.72, shell) + vec3(glint * 0.8);
+    cover *= max(mix(0.16, 0.86, shell), glint * 0.9);
+  }
   color = vec4(c * cover, cover);
 }`;
 
