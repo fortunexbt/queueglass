@@ -10,8 +10,8 @@ import { buildFlow, dailyCounts } from "../glass/flow.ts";
 
 export const EXAMPLE_FILE = "nyc-tree-hazards-2023.csv";
 export const exampleSource = {
-  about: "Dangerous trees reported in Manhattan in 2023, each waiting for an inspector and then a crew.",
-  what: "Every request about a hazardous tree in Manhattan that reached NYC Parks in 2023, with the day it was reported, the day an inspector first looked, and the day the last crew finished. The record stops on 31 December, so trees still waiting then count as still waiting.",
+  about: "Dangerous trees reported on Staten Island in 2023, each waiting for an inspector.",
+  what: "Every report of a dangerous tree on Staten Island that reached NYC Parks in 2023, with the day it was reported and the day an inspector first looked. Reports closed without a visit are left out. The record stops on 31 December, so trees still waiting then count as still waiting.",
   downloaded: "23 December 2026",
 };
 

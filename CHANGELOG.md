@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.0 (2026-12-23)
+
+- Works out the line from created and closed dates alone: working days, capacity, items handled at once, job variation and time out of anyone's hands, each with a range.
+- Ranks single changes by the odds that they help, rerun on 40 lines that fit the dates.
+- Hides the last part of your record, forecasts it, and withholds advice when a step fails that test.
+- New engine: items move in continuous time with working days, parallel hands, uneven jobs, skipped steps and WIP limits, checked against exact queueing results.
+- Forecasts when new work will be done, draws the load curve for your own step, and shows what each WIP limit costs.
+- The line is now glass on a light table, drawn in WebGL2, with taps you can drag. Works on a phone, top to bottom.
+- The example is now tree reports from New York. The BPI 2019 example is gone, because it only had daily counts and the new engine works from item dates.
+- Version 2 share links still open.
+
 ## 2.1.0 (2026-11-18)
 
 - The replay is now the first thing on the page. The verdict, the line, playback and the scrubber all fit in a 1280 by 800 screen.

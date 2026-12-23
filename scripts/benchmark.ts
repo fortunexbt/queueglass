@@ -3,14 +3,14 @@
 // resamples past times, corrected for requests still open at the cut.
 //
 //   node scripts/fetch-311.mjs <folder>
-//   node scripts/benchmark.ts <folder> [first] [step]
+//   node scripts/benchmark.ts <folder> [first] [step]     first = 999 only sums up what has run
 //
-// Writes data/benchmark-311.json when it has run every stream, and one line per stream as it goes.
+// Picks up where it left off, and writes data/benchmark-311.json from the streams run so far.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { finish } from "../src/engine/infer.ts";
-import { type Dated, backtest, stepRecord } from "../src/engine/record.ts";
+import { type Dated, backtest, failed, stepRecord } from "../src/engine/record.ts";
 
 type Stream = { agency: string; complaint: string; borough: string; count: number };
 
@@ -47,16 +47,22 @@ const scores = streams.map((stream, index) => {
   const file = path.join(scoresIn, `${index}.json`);
   return { ...stream, score: existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined };
 });
-if (scores.every(({ score }) => score !== undefined)) {
-  const scored = scores.filter(({ score }) => score);
+const ran = scores.filter(({ score }) => score !== undefined);
+{
+  const scored = ran.filter(({ score }) => score);
   const ratios = scored.map(({ score }) => score.model / score.resample).sort((left, right) => left - right);
   const items = scored.reduce((sum, { score }) => sum + score.scored, 0);
   const mean = (pick: (score: { scored: number } & Record<string, number>) => number) => scored.reduce((sum, { score }) => sum + pick(score) * score.scored, 0) / items;
   const summary = {
     source: "NYC Open Data, 311 Service Requests from 2020 to Present (erm2-nwe9), requests created in 2023",
+    /** Streams that meet the rule, streams run so far, and streams with enough later items to score. */
+    planned: streams.length,
+    ran: ran.length,
     streams: scored.length,
     items,
     better: scored.filter(({ score }) => score.model < score.resample).length,
+    close: scored.filter(({ score }) => score.model <= score.resample * 1.1).length,
+    failed: scored.filter(({ score }) => failed(score)).length,
     medianRatio: ratios[ratios.length >> 1],
     model: mean((score) => score.model),
     resample: mean((score) => score.resample),

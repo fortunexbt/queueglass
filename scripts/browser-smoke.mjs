@@ -1,188 +1,138 @@
+// Drive the built page the way a visitor would, in Chromium and WebKit, at desktop and phone
+// size. Start the server first: npm run start -- -p 4173
+//
+//   QUEUEGLASS_ENGINES=chromium npm run test:browser     one engine, which is what CI runs
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { chromium, devices } from "playwright";
+import { chromium, webkit } from "playwright";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outputDir = path.join(root, "output");
-const baseUrl = process.env.QUEUEGLASS_BASE_URL ?? "http://127.0.0.1:4173";
-const origin = new URL(baseUrl).origin;
-const browserErrors = [];
-const externalRequests = [];
+const engines = { chromium, webkit };
+const base = process.env.QUEUEGLASS_BASE_URL ?? "http://127.0.0.1:4173";
+const wanted = (process.env.QUEUEGLASS_ENGINES ?? "chromium").split(",");
+const output = path.join(import.meta.dirname, "..", "output");
+await mkdir(output, { recursive: true });
 
-await mkdir(outputDir, { recursive: true });
+const sizes = {
+  desktop: { viewport: { width: 1440, height: 900 } },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+};
+const V2_LINK = "#s=Review%3A3&s=Merge%3A2&wip=2&unit=day&start=2026-03-02&a=4,1,0,1";
 
-function observe(page, label) {
-  page.on("console", (message) => {
-    if (message.type() === "error") browserErrors.push(`${label} console: ${message.text()}`);
-  });
-  page.on("pageerror", (error) => browserErrors.push(`${label} page: ${error.message}`));
+/** Sixty working days of tickets through one step that runs on Thursdays. */
+function thursdayExport() {
+  const rows = ["Issue key,Summary,Created,Resolved"];
+  const first = Date.UTC(2026, 0, 5);
+  const iso = (day) => new Date(first + day * 86_400_000).toISOString().slice(0, 10);
+  for (let day = 0; day < 140; day += 1) {
+    if (day % 7 > 4) continue;
+    const thursday = day + ((3 - (day % 7) + 7) % 7 || 7);
+    for (let item = 0; item < 2; item += 1) rows.push(`AB-${day}-${item},Ticket,${iso(day)},${iso(thursday)}`);
+  }
+  return rows.join("\n");
+}
+
+async function drive(engine, size) {
+  const label = `${engine} ${size}`;
+  const launchPath = process.env[`QUEUEGLASS_${engine.toUpperCase()}`];
+  const browser = await engines[engine].launch(launchPath ? { executablePath: launchPath } : {});
+  const context = await browser.newContext(sizes[size]);
+  const page = await context.newPage();
+  const errors = [];
+  const outside = [];
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.origin !== origin && !["data:", "blob:"].includes(url.protocol)) {
-      externalRequests.push(`${label}: ${request.method()} ${request.url()}`);
-    }
+    if (url.origin !== new URL(base).origin && !["data:", "blob:"].includes(url.protocol)) outside.push(request.url());
   });
+  const title = () => page.locator("#verdict").innerText();
+  const detail = () => page.locator(".verdict .then").innerText();
+
+  try {
+    // The answer is in the HTML, before any script has run.
+    const html = await (await context.request.get(base)).text();
+    await page.goto(base, { waitUntil: "load" });
+    const opening = await title();
+    assert.ok(html.replaceAll("&#x27;", "'").includes(opening), "the verdict is in the served page");
+    await page.waitForFunction(() => window.queueglass?.beads() > 20);
+    assert.equal(await page.locator(".stage").getAttribute("data-state"), "live");
+    await page.screenshot({ path: path.join(output, `${engine}-${size}.png`) });
+    const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    assert.ok(width[0] <= width[1], `nothing scrolls sideways: ${width}`);
+
+    // Drag a tap wider. The line changes, the sentence answers, the address keeps it.
+    const grip = page.locator(".grip").first();
+    const before = Number(await grip.getAttribute("aria-valuenow"));
+    const box = await grip.boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let step = 1; step <= 6; step += 1) await page.mouse.move(size === "phone" ? x + step * 3 : x, size === "phone" ? y : y + step * 6);
+    await page.mouse.up();
+    assert.ok(Number(await grip.getAttribute("aria-valuenow")) > before, "dragging the grip opened the neck");
+    await page.getByText("With your change").waitFor();
+    await page.waitForFunction(() => location.hash.includes("a="));
+    const link = page.url();
+    await grip.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.getByRole("button", { name: "Put it back" }).click();
+    await page.waitForFunction(() => !location.hash);
+    assert.equal(await title(), opening);
+
+    // The same line opens from its link, doubts included.
+    const shared = await context.newPage();
+    await shared.goto(link, { waitUntil: "load" });
+    await shared.locator("#dates").waitFor();
+    assert.ok(Number(await shared.locator(".grip").first().getAttribute("aria-valuenow")) > before);
+    await shared.close();
+
+    // Turning a working day off and on again from the week under a vessel.
+    const monday = page.locator(".labels .week button").first();
+    const pressed = await monday.getAttribute("aria-pressed");
+    await monday.click();
+    assert.notEqual(await monday.getAttribute("aria-pressed"), pressed);
+    await page.getByRole("button", { name: "Put it back" }).click();
+
+    // Try the first change in the list.
+    await page.locator(".levers .turn").first().click();
+    await page.getByText("With your change").waitFor();
+    await page.getByRole("button", { name: "Put it back" }).click();
+
+    // Dates in, a line out: the export only closes tickets on Thursdays.
+    await page.locator("#arrivals").fill(thursdayExport());
+    await page.getByRole("button", { name: "Work it out" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".labels li").length === 1, null, { timeout: 120_000 });
+    const days = page.locator(".labels .week button");
+    assert.deepEqual(await days.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))), ["false", "false", "false", "true", "false", "false", "false"]);
+    await page.waitForFunction(() => /Thursday/.test(document.querySelector(".verdict")?.textContent ?? ""), null, { timeout: 60_000 });
+    console.log(`  ${label}: "${await title()}" ${await detail()}`);
+
+    // A link made by version 2 still opens the line it described.
+    await page.goto(`${base}/${V2_LINK}`, { waitUntil: "load" });
+    await page.reload({ waitUntil: "load" });
+    await page.getByRole("heading", { name: "Merge" }).first().waitFor();
+    assert.equal(await page.locator(".labels li").count(), 2);
+
+    // Asked for less motion, nothing plays by itself. The bare glass from this still opening is
+    // also the poster in public/, which shows until the real thing has drawn.
+    const quiet = await browser.newContext({ ...sizes[size], reducedMotion: "reduce" });
+    const rest = await quiet.newPage();
+    await rest.goto(base, { waitUntil: "load" });
+    await rest.waitForFunction(() => window.queueglass?.beads() > 20);
+    const time = await rest.evaluate(() => window.queueglass.time());
+    await rest.waitForTimeout(1500);
+    assert.equal(await rest.evaluate(() => window.queueglass.time()), time, "the clock stands still");
+    await rest.addStyleTag({ content: ".grip, .labels, .marks, .poster { visibility: hidden !important }" });
+    await rest.locator(".stage canvas").screenshot({ path: path.join(output, `poster-${size}-${engine}.png`) });
+
+    assert.deepEqual(errors, [], label);
+    assert.deepEqual(outside, [], `${label} talked to somebody else`);
+    console.log(`ok ${label}`);
+  } finally {
+    await browser.close();
+  }
 }
 
-async function readState(page) {
-  return page.evaluate(() => JSON.parse(window.render_game_to_text()));
-}
-
-async function open(page, query = "") {
-  await page.goto(`${baseUrl}/${query}`);
-  await page.waitForFunction(() => typeof window.render_game_to_text === "function");
-}
-
-async function seek(page, tick) {
-  const slider = page.locator("#timeline-scrubber");
-  await slider.focus();
-  await page.keyboard.press("Home");
-  for (let step = 0; step < tick; step += 1) await page.keyboard.press("ArrowRight");
-  assert.equal((await readState(page)).tick, tick);
-}
-
-const browser = await chromium.launch();
-try {
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-    permissions: ["clipboard-read", "clipboard-write"],
-  });
-  const page = await context.newPage();
-  observe(page, "desktop");
-  const serverUrls = [];
-  page.on("request", (request) => serverUrls.push(request.url()));
-  await open(page);
-
-  // The BPI 2019 example opens on its worst day with a computed verdict.
-  const initial = await readState(page);
-  assert.equal(initial.isExample, true);
-  assert.equal(initial.verdict.title, "Goods receipt limits flow.");
-  assert.equal(initial.tick, initial.peak.period);
-  assert.equal(initial.playing, false);
-  assert.equal(await page.locator("#stage-0").getAttribute("data-status"), "bottleneck");
-  assert.match(await page.locator(".verdict").innerText(), /BPI Challenge 2019/);
-  await page.screenshot({ path: path.join(outputDir, "queueglass-desktop.png") });
-
-  // Transport: play advances, pause holds, steps move exactly one period, restart returns to 0.
-  await page.locator("#toggle-play").click();
-  await page.waitForFunction((from) => JSON.parse(window.render_game_to_text()).tick > from, initial.tick);
-  await page.locator("#toggle-play").click();
-  const paused = (await readState(page)).tick;
-  await page.waitForTimeout(400);
-  assert.equal((await readState(page)).tick, paused);
-  await page.locator("#step-back").click();
-  assert.equal((await readState(page)).tick, paused - 1);
-  await page.locator("#restart").click();
-  assert.equal((await readState(page)).tick, 0);
-  assert.equal(await page.locator("#step-back").isDisabled(), true);
-
-  // Keyboard: arrows step and Space plays or pauses when nothing interactive has focus.
-  await page.locator("h1").click();
-  await page.keyboard.press("ArrowRight");
-  assert.equal((await readState(page)).tick, 1);
-  await page.keyboard.press("Space");
-  assert.equal((await readState(page)).playing, true);
-  await page.keyboard.press("Space");
-  assert.equal((await readState(page)).playing, false);
-
-  // The slider and the lanes both seek.
-  await seek(page, 12);
-  const plot = await page.locator("[class*='plot']").boundingBox();
-  await page.mouse.click(plot.x + plot.width / 2, plot.y + 20);
-  const { tick: dragged, last } = await readState(page);
-  assert.ok(Math.abs(dragged - last / 2) <= 3, `pointer seek landed on period ${dragged} of ${last}`);
-
-  // Editing a capacity reruns everything and moves the line into the fragment.
-  await page.locator("#step-capacity-0").fill("60");
-  const raised = await readState(page);
-  assert.equal(raised.isExample, false);
-  assert.equal(raised.setup.line.stages[0].capacity, 60);
-  assert.notEqual(raised.verdict.title, "Goods receipt limits flow.");
-  assert.match(new URL(page.url()).hash, /s=Goods\+receipt%3A60/);
-  await page.getByRole("button", { name: "Load the BPI 2019 example" }).click();
-  assert.equal((await readState(page)).isExample, true);
-  assert.equal(new URL(page.url()).hash, "");
-
-  // A team's own line: two named steps and the Created column of a tracker export.
-  await page.locator("#step-name-0").fill("Review");
-  await page.locator("#step-capacity-0").fill("3");
-  await page.locator("#step-name-1").fill("Merge");
-  await page.locator("#step-capacity-1").fill("2");
-  await page.getByRole("button", { name: "Remove step 3" }).click();
-  const created = ["Created", "2026-03-02T09:00:00Z", "2026-03-02T11:00:00Z", "2026-03-02T15:00:00Z", "2026-03-02T16:00:00Z", "2026-03-03T10:00:00Z", "2026-03-05T10:00:00Z"];
-  await page.locator("#arrivals-input").fill(created.join("\n"));
-  await page.getByRole("button", { name: "Replay these arrivals" }).click();
-  const team = await readState(page);
-  assert.deepEqual(team.setup.line.stages, [{ name: "Review", capacity: 3 }, { name: "Merge", capacity: 2 }]);
-  assert.deepEqual(team.setup.line.arrivals, [4, 1, 0, 1]);
-  assert.equal(team.setup.start, "2026-03-02");
-  assert.equal(team.verdict.title, "Merge limits flow.");
-  assert.match(await page.locator(".arrivals-status").innerText(), /Replaying 4 days, starting 2 Mar 2026\. Skipped 1 line/);
-
-  // WIP limit and weekly periods travel in the fragment too.
-  await page.getByLabel("WIP limit").fill("2");
-  await page.getByRole("button", { name: "Per week" }).click();
-  const weekly = await readState(page);
-  assert.equal(weekly.setup.line.bufferLimit, 2);
-  assert.equal(weekly.setup.unit, "week");
-  assert.deepEqual(weekly.setup.line.arrivals, [6]);
-
-  // Adding steps stops at eight.
-  for (let count = 2; count < 8; count += 1) await page.getByRole("button", { name: "Add a step" }).click();
-  assert.equal((await readState(page)).setup.line.stages.length, 8);
-  assert.equal(await page.getByRole("button", { name: "Add a step" }).isDisabled(), true);
-  await page.screenshot({ path: path.join(outputDir, "queueglass-eight-steps.png") });
-
-  // The share link rebuilds the same line in a fresh page, and the server never sees it.
-  const original = await readState(page);
-  await page.locator("#copy-link").click();
-  await page.getByText("Link copied", { exact: true }).waitFor();
-  const shared = await page.evaluate(() => navigator.clipboard.readText());
-  assert.match(shared, /#.*a=6/);
-  const replay = await context.newPage();
-  observe(replay, "replay");
-  const replayUrls = [];
-  replay.on("request", (request) => replayUrls.push(request.url()));
-  await replay.goto(shared);
-  await replay.waitForFunction(() => typeof window.render_game_to_text === "function");
-  await replay.waitForFunction(() => JSON.parse(window.render_game_to_text()).isExample === false);
-  const restored = await readState(replay);
-  assert.deepEqual(restored.setup, original.setup);
-  assert.deepEqual(restored.verdict, original.verdict);
-  assert.equal(await replay.locator("#step-name-0").inputValue(), "Review");
-  for (const url of [...serverUrls, ...replayUrls]) assert.doesNotMatch(url, /Review|a=6/);
-
-  // Unknown routes get the 404 page. Not observed: the browser logs the 404 response itself.
-  const lost = await context.newPage();
-  const missing = await lost.goto(`${baseUrl}/not-a-page`);
-  assert.equal(missing.status(), 404);
-
-  // Phone: the flow stacks top to bottom without sideways scrolling.
-  const phone = await browser.newContext({ ...devices["iPhone 13"] });
-  const mobile = await phone.newPage();
-  observe(mobile, "mobile");
-  await open(mobile);
-  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-  const first = await mobile.locator("#stage-0").boundingBox();
-  const third = await mobile.locator("#stage-2").boundingBox();
-  assert.ok(third.y > first.y + first.height, "steps stack vertically on a phone");
-  await mobile.screenshot({ path: path.join(outputDir, "queueglass-mobile.png") });
-
-  // Reduced motion: nothing starts moving on its own.
-  const calm = await browser.newContext({ reducedMotion: "reduce" });
-  const still = await calm.newPage();
-  observe(still, "reduced-motion");
-  await open(still);
-  const start = (await readState(still)).tick;
-  await still.waitForTimeout(1000);
-  assert.equal((await readState(still)).tick, start);
-
-  assert.deepEqual(browserErrors, []);
-  assert.deepEqual(externalRequests, []);
-  console.log("Browser smoke passed: example verdict, playback, scrubbing, your own line, WIP and weeks, share links, 404, phone and reduced motion.");
-} finally {
-  await browser.close();
-}
+for (const engine of wanted) for (const size of Object.keys(sizes)) await drive(engine, size);

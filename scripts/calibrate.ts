@@ -5,7 +5,7 @@
 //
 //   node scripts/calibrate.ts <folder for partial results> <cases> [first] [step]
 //
-// Writes data/calibration.json when every case is there.
+// Picks up where it left off, and writes data/calibration.json from the cases run so far.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -104,8 +104,9 @@ for (let seed = Number(first); seed < count; seed += Number(stride)) {
   console.log(seed, `load ${result.load.toFixed(2)}`, result.held, `capacity off by ${(result.capacityError * 100).toFixed(0)}%`, `got ${result.got?.toFixed(2)} of ${result.best.toFixed(2)}, worth ${result.worth}`);
 }
 
-if (Array.from({ length: count }, (_, seed) => existsSync(fileOf(seed))).every(Boolean)) {
-  const results: Result[] = Array.from({ length: count }, (_, seed) => JSON.parse(readFileSync(fileOf(seed), "utf8")));
+{
+  const seeds = Array.from({ length: count }, (_, seed) => seed).filter((seed) => existsSync(fileOf(seed)));
+  const results: Result[] = seeds.map((seed) => JSON.parse(readFileSync(fileOf(seed), "utf8")));
   const share = (hits: boolean[]) => (hits.length ? hits.filter(Boolean).length / hits.length : null);
   const levers = results.flatMap((result) => result.levers);
   const bands = [
@@ -121,7 +122,7 @@ if (Array.from({ length: count }, (_, seed) => existsSync(fileOf(seed))).every(B
   const advised = results.filter(({ got }) => got !== null);
   const silent = results.filter(({ got }) => got === null);
   const summary = {
-    cases: count,
+    cases: results.length,
     open: share(results.map(({ open }) => open)),
     held: Object.fromEntries(KEYS.map((key) => [key, share(results.map(({ held }) => held[key]))])),
     busyCases: busy.length,

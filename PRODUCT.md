@@ -1,34 +1,18 @@
 # Product
 
-## Platform
-web
+**Mission:** see why your team is slow, and what one change would do, in under a minute.
 
-## Stack
-Next.js 16 App Router, React 19, plain CSS. Pure JS engine in src/lib/simulation.js, input handling in src/lib/line.js.
+**For** team leads who own a workflow (review, support, purchasing, permits) and have a tracker export but no measurements of the work itself.
 
-## Users
-Team leads and engineering or operations managers who own a multi-step workflow (PR review, support triage, CI, procurement) and need to decide where to add capacity. They have a tracker export and a rough count of what each step finishes per day or week.
+**What it does:** works out the hidden line behind created and closed dates, shows how sure it is, and gives the odds that each single change helps. One page, no account, no server.
 
-## Product Purpose
-Replay a team's real arrivals through its steps and say which step limits flow, when the backlog peaks and clears, and whether one more unit of capacity at each step would clear it sooner.
+**Look:** laboratory glass on a light table, seen from above. Blue means it can be turned or dragged, and nothing else is blue. Colour in the beads is days waited.
 
-## Positioning
-A quick decision aid for capacity questions, not a monitoring product or a forecasting service. One page, no account, no backend.
+**Principles**
 
-## Operating Context
-Single page. All computation in the browser; the share link keeps the line in the URL fragment. Laptop first, works on a phone.
+- The first screen is one sentence, and the glass shows the reason.
+- Every change is a rerun on the same luck, never a formula.
+- Doubt is shown. If the inferred line fails its own hidden-end test, the page withholds its advice.
+- Results that make the tool look bad are published with the rest.
 
-## Capabilities and Constraints
-2 to 8 steps, whole-number capacity per period, optional WIP limit, up to 1,000 periods of arrivals. Every item passes every step. The worked example is real public data (BPI Challenge 2019, CC BY 4.0) with its derivation committed.
-
-## Brand Commitments
-Name "queueglass". Plain, specific copy. Numbers on screen come from the replay, never from invented data.
-
-## Evidence on Hand
-The BPI Challenge 2019 example and whatever the user pastes.
-
-## Product Principles
-Answer first, mechanism second. Counterfactuals are reruns, not estimates. The user's data stays with the user.
-
-## Accessibility & Inclusion
-WCAG AA contrast, keyboard operable, visible focus, reduced-motion path, works at 360px.
+**Accessibility:** WCAG AA contrast, keyboard operable, visible focus, reduced motion, works at 360px.

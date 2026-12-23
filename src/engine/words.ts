@@ -78,7 +78,7 @@ export function whereTimeGoes(line: Line, study: Study) {
 }
 
 /** One sentence on what is slow, and one on the single change with the best odds. */
-export function verdict(line: Line, study: Study, levers: Lever[], tests: (Backtest | null)[] = []): Verdict {
+export function verdict(line: Line, study: Study, levers: Lever[], tests: (Backtest | null)[] = [], inferred = false): Verdict {
   const broken = tests.findIndex((test) => test && failed(test));
   if (broken >= 0) {
     const { model, resample } = tests[broken]!;
@@ -101,7 +101,7 @@ export function verdict(line: Line, study: Study, levers: Lever[], tests: (Backt
   const lever = helpful.find(({ change }) => change.kind !== "alike") ?? helpful[0] ?? null;
   const hiring = levers.filter(({ change }) => change.kind === "capacity").sort((a, b) => b.helped - a.helped || b.saved - a.saved)[0];
   const futile = hiring && hiring.helped < hiring.runs / 4;
-  const outcome = lever && `saves the slow items ${days(lever.saved)}, in ${odds(lever)} lines that fit the dates`;
+  const outcome = lever && `saves the slow items ${days(lever.saved)}, in ${lever.helped} of ${inferred ? `the ${lever.runs} lines that fit the dates` : `${lever.runs} runs`}`;
 
   if (steps[fullest].load >= 1) {
     const step = line.steps[fullest];

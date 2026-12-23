@@ -74,7 +74,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
   const isExample = loaded === example;
   const patience = Math.max(0.5, before.spread.p95);
 
-  const answered = verdict(line, study, levers, report?.backtests);
+  const answered = verdict(line, study, levers, report?.backtests, belief !== null);
   const untouched = useRef(true);
 
   const play = useCallback((on: boolean) => {
@@ -344,11 +344,11 @@ export default function Queueglass({ example, about, built, children }: { exampl
             <p>
               {belief ? "Every change is tried on all 40 lines that fit your dates." : "Every change is tried on 40 runs of the line."} Each rerun has the same jobs in the same order, so what you see is the change and not luck.
             </p>
-            <p>A blue bead is a line where the slowest 15 in 100 finish at least {days(worthOf(study.spread.p85))} sooner.</p>
+            <p>A dark bead is a line where the slowest 15 in 100 finish at least {days(worthOf(study.spread.p85))} sooner.</p>
             <figure>
               <Vial dots={study.spread.dots} patience={patience} label={`Half are through in ${days(study.spread.p50)}, 85 in 100 in ${days(study.spread.p85)}`} />
               <figcaption>
-                Today: 100 items, quickest on the left, darker the longer they took. Half are out in {days(study.spread.p50)}. The slowest 15 start at the mark, {days(study.spread.p85)}.
+                These are 100 items as the line runs today, quickest on the left and darker the longer they took. Half are out in {days(study.spread.p50)}. The slowest 15 start at the mark, {days(study.spread.p85)}.
               </figcaption>
             </figure>
           </div>

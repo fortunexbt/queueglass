@@ -117,6 +117,34 @@ main { max-width: 1440px; margin: 0 auto; padding: 0 max(56px, var(--edge)) 80px
 .vial-glass { fill: #f8fbfc; stroke: var(--ink); stroke-width: 2; }
 .vial-mark { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 4 3; }
 
+/* What the dates gave away */
+.part.whole > .lead { max-width: 46em; margin-bottom: 40px; }
+.backwards { display: grid; gap: 56px; }
+.backwards h3 { font-size: 1.5rem; letter-spacing: -0.01em; margin-bottom: 14px; }
+.backwards dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 26px 56px; }
+.backwards dt { color: var(--dim); }
+.backwards dd { margin: 0; font-size: 1.25rem; line-height: 1.35; }
+.backwards svg { display: block; width: 100%; height: 26px; margin-top: 8px; }
+.backwards path { fill: none; vector-effect: non-scaling-stroke; }
+.backwards .scale { stroke: var(--ink); stroke-width: 1.5; }
+.backwards .ticks { stroke: var(--ink); stroke-width: 2; opacity: 0.55; }
+.backwards dd span { display: flex; justify-content: space-between; color: var(--dim); font-size: 0.9375rem; line-height: 1.5; }
+.backwards i { font-style: normal; }
+.check { max-width: 44em; margin-top: 22px; }
+
+.verdict progress { width: 100%; height: 14px; appearance: none; border: 2px solid var(--ink); border-radius: 9px; background: #f8fbfc; overflow: hidden; }
+.verdict progress::-webkit-progress-bar { background: #f8fbfc; }
+.verdict progress::-webkit-progress-value { background: var(--amber); }
+.verdict progress::-moz-progress-bar { background: var(--amber); }
+.trouble { color: var(--ruby); }
+
+.chance .odds { display: block; width: 100%; max-width: 326px; }
+.odds circle { fill: none; stroke: var(--rule); stroke-width: 1.5; }
+.odds [data-helped] { fill: var(--ink); stroke: var(--ink); }
+figure { margin-top: 24px; }
+figcaption { color: var(--dim); font-size: 1rem; line-height: 1.4; margin-top: 10px; max-width: 34em; }
+.words caption { text-align: left; color: var(--dim); padding-bottom: 6px; }
+
 .picker, .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .picker { margin-bottom: 12px; }
 .picker button, .choices button { min-height: 44px; padding: 0 16px 1px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px var(--rule); }
@@ -222,7 +250,8 @@ footer { padding-top: 72px; color: var(--dim); }
   main { padding: 0 var(--edge) 64px; }
   .part, .part.flip, .words { padding-top: 76px; }
   .levers li { grid-template-columns: minmax(0, 1fr) auto; }
-  .levers .vial { grid-column: 1 / -1; grid-row: 2; }
+  .levers .chance { grid-column: 1 / -1; grid-row: 2; }
+  .backwards dl { grid-template-columns: minmax(0, 1fr); }
   .editor .steps li { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .editor .wide { grid-column: 1 / -1; }
   .editor .week { grid-column: 1 / -1; justify-content: space-between; margin: 0; }
