@@ -1,0 +1,817 @@
+{
+ "source": "NYC Open Data, 311 Service Requests from 2020 to Present (erm2-nwe9), requests created in 2023",
+ "planned": 133,
+ "ran": 88,
+ "streams": 80,
+ "items": 29700,
+ "better": 36,
+ "close": 63,
+ "failed": 10,
+ "medianRatio": 1.0059116856923658,
+ "model": 5.298981898148145,
+ "resample": 4.832723720538714,
+ "covered": 0.7795286195286195,
+ "coveredResample": 0.8081481481481482,
+ "table": [
+  {
+   "agency": "DCWP",
+   "complaint": "Consumer Complaint",
+   "borough": "BRONX",
+   "scored": 958,
+   "model": 12.93,
+   "resample": 13.961,
+   "covered": 0.481,
+   "coveredResample": 0.471
+  },
+  {
+   "agency": "DCWP",
+   "complaint": "Consumer Complaint",
+   "borough": "STATEN ISLAND",
+   "scored": 182,
+   "model": 10.608,
+   "resample": 10.852,
+   "covered": 0.56,
+   "coveredResample": 0.544
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Air Quality",
+   "borough": "BRONX",
+   "scored": 280,
+   "model": 1.506,
+   "resample": 1.478,
+   "covered": 0.9,
+   "coveredResample": 0.95
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Air Quality",
+   "borough": "BROOKLYN",
+   "scored": 909,
+   "model": 2.316,
+   "resample": 2.371,
+   "covered": 0.824,
+   "coveredResample": 0.87
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Hazardous Materials",
+   "borough": "MANHATTAN",
+   "scored": 165,
+   "model": 0.302,
+   "resample": 0.115,
+   "covered": 0.915,
+   "coveredResample": 0.915
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Hazardous Materials",
+   "borough": "QUEENS",
+   "scored": 186,
+   "model": 1.112,
+   "resample": 1.049,
+   "covered": 0.925,
+   "coveredResample": 0.957
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Noise",
+   "borough": "STATEN ISLAND",
+   "scored": 643,
+   "model": 4.45,
+   "resample": 4.503,
+   "covered": 0.7,
+   "coveredResample": 0.655
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Sewer",
+   "borough": "BRONX",
+   "scored": 1118,
+   "model": 2.148,
+   "resample": 1.958,
+   "covered": 0.864,
+   "coveredResample": 0.904
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Sewer",
+   "borough": "MANHATTAN",
+   "scored": 685,
+   "model": 1.209,
+   "resample": 1.182,
+   "covered": 0.956,
+   "coveredResample": 0.966
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Sewer",
+   "borough": "STATEN ISLAND",
+   "scored": 1100,
+   "model": 1.472,
+   "resample": 1.301,
+   "covered": 0.889,
+   "coveredResample": 0.925
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Water Conservation",
+   "borough": "BROOKLYN",
+   "scored": 287,
+   "model": 2.304,
+   "resample": 2.13,
+   "covered": 0.983,
+   "coveredResample": 1
+  },
+  {
+   "agency": "DEP",
+   "complaint": "Water Conservation",
+   "borough": "MANHATTAN",
+   "scored": 163,
+   "model": 2.794,
+   "resample": 2.317,
+   "covered": 0.798,
+   "coveredResample": 0.945
+  },
+  {
+   "agency": "DHS",
+   "complaint": "Encampment",
+   "borough": "BROOKLYN",
+   "scored": 323,
+   "model": 12.23,
+   "resample": 2.217,
+   "covered": 0.229,
+   "coveredResample": 0.954
+  },
+  {
+   "agency": "DHS",
+   "complaint": "Encampment",
+   "borough": "QUEENS",
+   "scored": 254,
+   "model": 3.359,
+   "resample": 2.22,
+   "covered": 0.823,
+   "coveredResample": 0.878
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Boilers",
+   "borough": "BRONX",
+   "scored": 238,
+   "model": 3.739,
+   "resample": 3.755,
+   "covered": 0.723,
+   "coveredResample": 0.769
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Boilers",
+   "borough": "BROOKLYN",
+   "scored": 304,
+   "model": 3.578,
+   "resample": 3.547,
+   "covered": 0.789,
+   "coveredResample": 0.77
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Boilers",
+   "borough": "MANHATTAN",
+   "scored": 346,
+   "model": 3.122,
+   "resample": 3.138,
+   "covered": 0.798,
+   "coveredResample": 0.841
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Boilers",
+   "borough": "QUEENS",
+   "scored": 206,
+   "model": 5.414,
+   "resample": 5.467,
+   "covered": 0.612,
+   "coveredResample": 0.665
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Building/Use",
+   "borough": "MANHATTAN",
+   "scored": 220,
+   "model": 13.324,
+   "resample": 13.232,
+   "covered": 0.859,
+   "coveredResample": 0.85
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Electrical",
+   "borough": "BROOKLYN",
+   "scored": 299,
+   "model": 3.114,
+   "resample": 3.145,
+   "covered": 0.896,
+   "coveredResample": 0.903
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Electrical",
+   "borough": "QUEENS",
+   "scored": 280,
+   "model": 11.084,
+   "resample": 2.729,
+   "covered": 0.461,
+   "coveredResample": 0.918
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Elevator",
+   "borough": "QUEENS",
+   "scored": 478,
+   "model": 11.094,
+   "resample": 11.077,
+   "covered": 0.891,
+   "coveredResample": 0.885
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Emergency Response Team (ERT)",
+   "borough": "BROOKLYN",
+   "scored": 504,
+   "model": 3.54,
+   "resample": 3.771,
+   "covered": 0.677,
+   "coveredResample": 0.75
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Emergency Response Team (ERT)",
+   "borough": "MANHATTAN",
+   "scored": 369,
+   "model": 3.114,
+   "resample": 3.414,
+   "covered": 0.669,
+   "coveredResample": 0.786
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Emergency Response Team (ERT)",
+   "borough": "QUEENS",
+   "scored": 288,
+   "model": 2.87,
+   "resample": 2.985,
+   "covered": 0.823,
+   "coveredResample": 0.747
+  },
+  {
+   "agency": "DOB",
+   "complaint": "General Construction/Plumbing",
+   "borough": "STATEN ISLAND",
+   "scored": 536,
+   "model": 10.412,
+   "resample": 7.11,
+   "covered": 0.763,
+   "coveredResample": 0.976
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Investigations and Discipline (IAD)",
+   "borough": "BROOKLYN",
+   "scored": 132,
+   "model": 3.005,
+   "resample": 2.972,
+   "covered": 0.811,
+   "coveredResample": 0.758
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Plumbing",
+   "borough": "BRONX",
+   "scored": 81,
+   "model": 9.873,
+   "resample": 7.093,
+   "covered": 0.889,
+   "coveredResample": 0.975
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Plumbing",
+   "borough": "MANHATTAN",
+   "scored": 85,
+   "model": 8.758,
+   "resample": 8.243,
+   "covered": 0.835,
+   "coveredResample": 0.906
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Real Time Enforcement",
+   "borough": "BRONX",
+   "scored": 196,
+   "model": 2.161,
+   "resample": 2.232,
+   "covered": 0.842,
+   "coveredResample": 0.786
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Real Time Enforcement",
+   "borough": "BROOKLYN",
+   "scored": 962,
+   "model": 1.384,
+   "resample": 1.375,
+   "covered": 0.846,
+   "coveredResample": 0.802
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Real Time Enforcement",
+   "borough": "MANHATTAN",
+   "scored": 678,
+   "model": 1.17,
+   "resample": 1.198,
+   "covered": 0.857,
+   "coveredResample": 0.749
+  },
+  {
+   "agency": "DOB",
+   "complaint": "Real Time Enforcement",
+   "borough": "QUEENS",
+   "scored": 262,
+   "model": 0.688,
+   "resample": 0.69,
+   "covered": 0.882,
+   "coveredResample": 0.882
+  },
+  {
+   "agency": "DOE",
+   "complaint": "School Maintenance",
+   "borough": "BROOKLYN",
+   "scored": 88,
+   "model": 17.817,
+   "resample": 25.643,
+   "covered": 0.682,
+   "coveredResample": 0.636
+  },
+  {
+   "agency": "DOHMH",
+   "complaint": "Food Poisoning",
+   "borough": "BROOKLYN",
+   "scored": 253,
+   "model": 1.75,
+   "resample": 1.827,
+   "covered": 0.87,
+   "coveredResample": 0.885
+  },
+  {
+   "agency": "DOHMH",
+   "complaint": "Food Poisoning",
+   "borough": "MANHATTAN",
+   "scored": 413,
+   "model": 1.531,
+   "resample": 1.6,
+   "covered": 0.91,
+   "coveredResample": 0.92
+  },
+  {
+   "agency": "DOHMH",
+   "complaint": "Food Poisoning",
+   "borough": "QUEENS",
+   "scored": 242,
+   "model": 2.114,
+   "resample": 2.191,
+   "covered": 0.847,
+   "coveredResample": 0.839
+  },
+  {
+   "agency": "DOHMH",
+   "complaint": "Rodent",
+   "borough": "STATEN ISLAND",
+   "scored": 481,
+   "model": 1.852,
+   "resample": 1.776,
+   "covered": 0.842,
+   "coveredResample": 0.859
+  },
+  {
+   "agency": "DOHMH",
+   "complaint": "Unsanitary Animal Pvt Property",
+   "borough": "BROOKLYN",
+   "scored": 267,
+   "model": 2.405,
+   "resample": 2.309,
+   "covered": 0.775,
+   "coveredResample": 0.921
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Broken Parking Meter",
+   "borough": "BROOKLYN",
+   "scored": 283,
+   "model": 7.077,
+   "resample": 7.231,
+   "covered": 0.629,
+   "coveredResample": 0.618
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Broken Parking Meter",
+   "borough": "MANHATTAN",
+   "scored": 363,
+   "model": 6.483,
+   "resample": 6.485,
+   "covered": 0.738,
+   "coveredResample": 0.736
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Broken Parking Meter",
+   "borough": "QUEENS",
+   "scored": 330,
+   "model": 6.593,
+   "resample": 6.618,
+   "covered": 0.606,
+   "coveredResample": 0.591
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Curb Condition",
+   "borough": "BRONX",
+   "scored": 158,
+   "model": 6.939,
+   "resample": 6.248,
+   "covered": 0.81,
+   "coveredResample": 0.816
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Curb Condition",
+   "borough": "BROOKLYN",
+   "scored": 630,
+   "model": 8.284,
+   "resample": 8.234,
+   "covered": 0.797,
+   "coveredResample": 0.778
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Curb Condition",
+   "borough": "MANHATTAN",
+   "scored": 238,
+   "model": 7.451,
+   "resample": 7.462,
+   "covered": 0.899,
+   "coveredResample": 0.895
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Curb Condition",
+   "borough": "QUEENS",
+   "scored": 405,
+   "model": 7.811,
+   "resample": 7.918,
+   "covered": 0.849,
+   "coveredResample": 0.817
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Highway Condition",
+   "borough": "BRONX",
+   "scored": 142,
+   "model": 5.304,
+   "resample": 5.338,
+   "covered": 0.852,
+   "coveredResample": 0.838
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Highway Condition",
+   "borough": "BROOKLYN",
+   "scored": 143,
+   "model": 8.732,
+   "resample": 8.891,
+   "covered": 0.755,
+   "coveredResample": 0.748
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Highway Condition",
+   "borough": "MANHATTAN",
+   "scored": 134,
+   "model": 11.052,
+   "resample": 9.337,
+   "covered": 0.881,
+   "coveredResample": 0.866
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Highway Condition",
+   "borough": "QUEENS",
+   "scored": 463,
+   "model": 6.397,
+   "resample": 6.4,
+   "covered": 0.743,
+   "coveredResample": 0.754
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Outdoor Dining",
+   "borough": "BROOKLYN",
+   "scored": 474,
+   "model": 11.486,
+   "resample": 11.586,
+   "covered": 0.643,
+   "coveredResample": 0.631
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Outdoor Dining",
+   "borough": "MANHATTAN",
+   "scored": 1168,
+   "model": 13.319,
+   "resample": 13.261,
+   "covered": 0.584,
+   "coveredResample": 0.575
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Outdoor Dining",
+   "borough": "QUEENS",
+   "scored": 336,
+   "model": 17.224,
+   "resample": 16.832,
+   "covered": 0.5,
+   "coveredResample": 0.491
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Sidewalk Condition",
+   "borough": "BRONX",
+   "scored": 727,
+   "model": 4.42,
+   "resample": 4.394,
+   "covered": 0.84,
+   "coveredResample": 0.834
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Sidewalk Condition",
+   "borough": "STATEN ISLAND",
+   "scored": 418,
+   "model": 9.612,
+   "resample": 3.281,
+   "covered": 0.581,
+   "coveredResample": 0.873
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Light Condition",
+   "borough": "STATEN ISLAND",
+   "scored": 241,
+   "model": 16.299,
+   "resample": 16.218,
+   "covered": 0.876,
+   "coveredResample": 0.88
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Damaged",
+   "borough": "BRONX",
+   "scored": 204,
+   "model": 4.154,
+   "resample": 4.256,
+   "covered": 0.681,
+   "coveredResample": 0.632
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Damaged",
+   "borough": "BROOKLYN",
+   "scored": 301,
+   "model": 5.493,
+   "resample": 5.553,
+   "covered": 0.884,
+   "coveredResample": 0.897
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Damaged",
+   "borough": "MANHATTAN",
+   "scored": 81,
+   "model": 5.182,
+   "resample": 5.192,
+   "covered": 0.778,
+   "coveredResample": 0.802
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Damaged",
+   "borough": "QUEENS",
+   "scored": 109,
+   "model": 9.626,
+   "resample": 9.966,
+   "covered": 0.917,
+   "coveredResample": 0.945
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Dangling",
+   "borough": "BRONX",
+   "scored": 170,
+   "model": 2.337,
+   "resample": 2.277,
+   "covered": 0.865,
+   "coveredResample": 0.8
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Dangling",
+   "borough": "BROOKLYN",
+   "scored": 234,
+   "model": 4.444,
+   "resample": 4.397,
+   "covered": 0.876,
+   "coveredResample": 0.876
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Dangling",
+   "borough": "MANHATTAN",
+   "scored": 140,
+   "model": 3.844,
+   "resample": 3.8,
+   "covered": 0.857,
+   "coveredResample": 0.864
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Dangling",
+   "borough": "QUEENS",
+   "scored": 358,
+   "model": 3.212,
+   "resample": 3.161,
+   "covered": 0.835,
+   "coveredResample": 0.844
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Missing",
+   "borough": "BRONX",
+   "scored": 164,
+   "model": 6.012,
+   "resample": 6.067,
+   "covered": 0.738,
+   "coveredResample": 0.762
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Street Sign - Missing",
+   "borough": "BROOKLYN",
+   "scored": 197,
+   "model": 9.037,
+   "resample": 8.987,
+   "covered": 0.883,
+   "coveredResample": 0.883
+  },
+  {
+   "agency": "DOT",
+   "complaint": "Traffic Signal Condition",
+   "borough": "STATEN ISLAND",
+   "scored": 712,
+   "model": 1.049,
+   "resample": 0.849,
+   "covered": 0.941,
+   "coveredResample": 0.955
+  },
+  {
+   "agency": "DPR",
+   "complaint": "Maintenance or Facility",
+   "borough": "STATEN ISLAND",
+   "scored": 329,
+   "model": 2.004,
+   "resample": 2.03,
+   "covered": 0.936,
+   "coveredResample": 0.939
+  },
+  {
+   "agency": "DPR",
+   "complaint": "Violation of Park Rules",
+   "borough": "QUEENS",
+   "scored": 390,
+   "model": 1.995,
+   "resample": 1.922,
+   "covered": 0.954,
+   "coveredResample": 0.933
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Abandoned Bike",
+   "borough": "BROOKLYN",
+   "scored": 366,
+   "model": 3.718,
+   "resample": 3.517,
+   "covered": 0.801,
+   "coveredResample": 0.934
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Abandoned Bike",
+   "borough": "MANHATTAN",
+   "scored": 179,
+   "model": 8.258,
+   "resample": 8.05,
+   "covered": 0.793,
+   "coveredResample": 0.777
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Commercial Disposal Complaint",
+   "borough": "BROOKLYN",
+   "scored": 214,
+   "model": 2.674,
+   "resample": 1.421,
+   "covered": 0.785,
+   "coveredResample": 0.846
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Commercial Disposal Complaint",
+   "borough": "MANHATTAN",
+   "scored": 991,
+   "model": 2.29,
+   "resample": 2.338,
+   "covered": 0.795,
+   "coveredResample": 0.769
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Commercial Disposal Complaint",
+   "borough": "QUEENS",
+   "scored": 177,
+   "model": 1.579,
+   "resample": 1.24,
+   "covered": 0.876,
+   "coveredResample": 0.876
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Dead Animal",
+   "borough": "BRONX",
+   "scored": 464,
+   "model": 11.029,
+   "resample": 4.381,
+   "covered": 0.472,
+   "coveredResample": 0.688
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Dead Animal",
+   "borough": "MANHATTAN",
+   "scored": 261,
+   "model": 5.534,
+   "resample": 5.284,
+   "covered": 0.785,
+   "coveredResample": 0.778
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Dumpster Complaint",
+   "borough": "BROOKLYN",
+   "scored": 258,
+   "model": 2.889,
+   "resample": 2.951,
+   "covered": 0.841,
+   "coveredResample": 0.818
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Illegal Dumping",
+   "borough": "STATEN ISLAND",
+   "scored": 734,
+   "model": 0.959,
+   "resample": 0.976,
+   "covered": 0.83,
+   "coveredResample": 0.815
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Litter Basket Complaint",
+   "borough": "BROOKLYN",
+   "scored": 186,
+   "model": 2.621,
+   "resample": 1.979,
+   "covered": 0.871,
+   "coveredResample": 0.925
+  },
+  {
+   "agency": "DSNY",
+   "complaint": "Litter Basket Request",
+   "borough": "MANHATTAN",
+   "scored": 367,
+   "model": 7.712,
+   "resample": 6.109,
+   "covered": 0.708,
+   "coveredResample": 0.752
+  }
+ ]
+}

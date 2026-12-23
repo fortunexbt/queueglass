@@ -1,243 +1,56 @@
-import { useId, useRef, useState } from "react";
+"use client";
 
-import type { Frame } from "@/lib/simulation.js";
-import styles from "./Timeline.module.css";
+import { useMemo } from "react";
 
-// Lane geometry in viewBox units: x is the period, y runs 0..LANE with a marker strip below
-// the baseline for bottleneck and blocked periods.
-const LANE = 40;
-const BASE = 33;
+import { type Line } from "@/engine/line.ts";
+import { periodDays } from "@/engine/simulate.ts";
+import { dateOf, moment } from "@/engine/words.ts";
 
-// About six round-numbered axis marks, whatever the run length.
-function axisMarks(last: number) {
-  const raw = last / 6;
-  const magnitude = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
-  const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((value) => value >= raw) ?? raw;
-  const marks = [];
-  for (let period = 0; period <= last; period += step) marks.push(period);
-  return marks;
-}
+const W = 1000;
+const H = 74;
 
-export default function Timeline({
-  frames,
-  tick,
-  window,
-  label,
-  axisLabel,
-  onSeek,
-}: {
-  frames: Frame[];
-  tick: number;
-  window: { from: number; to: number; label: string } | null;
-  label: (period: number) => string;
-  axisLabel: (period: number) => string;
-  onSeek: (tick: number) => void;
-}) {
-  const clipBase = useId().replace(/[^\w-]/g, "");
-  const plotRef = useRef<HTMLDivElement>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const [tableOpen, setTableOpen] = useState(false);
-  const last = frames.length - 1;
-  const names = frames[0].stages.map((stage) => stage.name);
-  const peak = Math.max(4, ...frames.flatMap((frame) => frame.stages.map((stage) => stage.waiting)));
-  const yMax = Math.ceil(peak / 4) * 4;
-  const y = (value: number) => BASE - (value / yMax) * (BASE - 3);
-  const at = (period: number) => `calc(var(--pad) + (100% - 2 * var(--pad)) * ${period / last})`;
-
-  const tickAt = (clientX: number) => {
-    const plot = plotRef.current;
-    if (!plot) return 0;
-    const pad = parseFloat(getComputedStyle(plot).getPropertyValue("--pad"));
-    const rect = plot.getBoundingClientRect();
-    const ratio = (clientX - rect.left - pad) / (rect.width - 2 * pad);
-    return Math.max(0, Math.min(last, Math.round(ratio * last)));
-  };
-
-  const shown = hover ?? tick;
-  const hoverFrame = hover === null ? null : frames[hover];
-  const bottleneckName = (frame: Frame) => (frame.bottleneck === -1 ? null : names[frame.bottleneck]);
+/** The whole replay as one graduated tube: what arrived, and how much was in the line. */
+export default function Timeline({ line, total, day, onSeek }: { line: Line; total: Uint32Array; day: number; onSeek: (day: number) => void }) {
+  const span = total.length;
+  const size = periodDays(line);
+  const { area, bars, marks } = useMemo(() => {
+    const x = (at: number) => ((at / span) * W).toFixed(2);
+    const most = Math.max(1, ...total);
+    const heaviest = Math.max(1, ...line.arrivals);
+    const y = (count: number) => (H - 18 - (count / most) * (H - 26)).toFixed(2);
+    const area = `M0 ${H - 18}${[...total].map((count, at) => `L${x(at + 0.5)} ${y(count)}`).join("")}L${W} ${H - 18}Z`;
+    const bars = line.arrivals.map((count, period) => (count ? `M${x((period + 0.5) * size)} ${H - 17}v${((count / heaviest) * 16).toFixed(2)}` : "")).join("");
+    // Months where the dates are known, otherwise a mark every so many days.
+    const marks: { at: number; text: string }[] = [];
+    const gap = Math.max(1, Math.ceil(span / 12));
+    let previous = "";
+    for (let at = 0; at < span; at += 1) {
+      const date = dateOf(line, at);
+      if (date) {
+        const month = date.slice(0, 7);
+        if (month !== previous && (date.endsWith("-01") || at === 0)) marks.push({ at, text: new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) });
+        previous = month;
+      } else if (at % gap === 0) marks.push({ at, text: String(at + 1) });
+    }
+    const every = Math.ceil(marks.length / 13);
+    return { area, bars, marks: marks.filter((_, index) => index % every === 0) };
+  }, [line, total, span, size]);
+  const at = ((Math.min(day, span - 1) + 0.5) / span) * 100;
 
   return (
-    <div className={styles.timeline}>
-      <div className={styles.grid}>
-        <ul className={styles.labels} aria-hidden="true">
-          {names.map((name, index) => (
-            <li key={index}>
-              <span>{name}</span>
-              <b>{frames[shown].stages[index].waiting}</b>
-            </li>
-          ))}
-        </ul>
-        <div
-          ref={plotRef}
-          className={styles.plot}
-          aria-hidden="true"
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            onSeek(tickAt(event.clientX));
-          }}
-          onPointerMove={(event) => {
-            const next = tickAt(event.clientX);
-            if (event.currentTarget.hasPointerCapture(event.pointerId)) onSeek(next);
-            if (event.pointerType === "mouse") setHover(next);
-          }}
-          onPointerLeave={() => setHover(null)}
-        >
-          {window && (
-            <span
-              className={styles.window}
-              style={{
-                left: at(window.from - 0.5),
-                width: `calc((100% - 2 * var(--pad)) * ${(window.to - window.from + 1) / last})`,
-              }}
-            />
-          )}
-          {names.map((name, index) => {
-            const points = frames.map((frame) => `${frame.period},${y(frame.stages[index].waiting).toFixed(2)}`);
-            const line = `M${points.join("L")}`;
-            const area = `M0,${BASE}L${points.join("L")}L${last},${BASE}Z`;
-            const clip = `${clipBase}-lane${index}`;
-            return (
-              <svg
-                key={index}
-                className={styles.lane}
-                viewBox={`0 0 ${last} ${LANE}`}
-                preserveAspectRatio="none"
-              >
-                <clipPath id={clip}>
-                  <rect x="-1" y="0" width={tick + 1} height={LANE} />
-                </clipPath>
-                <line className={styles.baseline} x1="0" x2={last} y1={BASE} y2={BASE} />
-                <path className={styles.futureArea} d={area} />
-                <path className={styles.futureLine} d={line} />
-                <g clipPath={`url(#${clip})`}>
-                  <path className={styles.area} d={area} />
-                  <path className={styles.line} d={line} />
-                </g>
-                {frames.map((frame) => {
-                  const kind =
-                    frame.bottleneck === index
-                      ? styles.markBottleneck
-                      : frame.stages[index].blocked
-                        ? styles.markBlocked
-                        : null;
-                  return (
-                    kind && (
-                      <rect
-                        key={frame.period}
-                        className={kind}
-                        data-future={frame.period > tick || undefined}
-                        x={frame.period - 0.5}
-                        y={BASE + 2}
-                        width="1"
-                        height={LANE - BASE - 3}
-                      />
-                    )
-                  );
-                })}
-              </svg>
-            );
-          })}
-          <span className={styles.playhead} style={{ left: at(tick) }} />
-          {hoverFrame && (
-            <>
-              <span className={styles.crosshair} style={{ left: at(hoverFrame.period) }} />
-              <div
-                className={styles.tooltip}
-                data-flip={hoverFrame.period > last * 0.6 || undefined}
-                style={{ left: at(hoverFrame.period) }}
-              >
-                <strong>{label(hoverFrame.period)}</strong>
-                {hoverFrame.stages.map((stage, index) => (
-                  <span key={index}>
-                    <b>{stage.waiting}</b> waiting at {stage.name}
-                  </span>
-                ))}
-                <span className={styles.tooltipNote}>
-                  {bottleneckName(hoverFrame) ? `${bottleneckName(hoverFrame)} was the bottleneck` : "No bottleneck"}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-        <span className={styles.scaleNote}>0 to {yMax} items per lane</span>
-        <div className={styles.scrub}>
-          <input
-            id="timeline-scrubber"
-            type="range"
-            min={0}
-            max={last}
-            step={1}
-            value={tick}
-            aria-label="Replay position"
-            aria-valuetext={label(tick)}
-            onChange={(event) => onSeek(Number(event.target.value))}
-          />
-          <div className={styles.axis} aria-hidden="true">
-            {axisMarks(last).map((value) => (
-              <span key={value} style={{ left: at(value) }}>
-                {axisLabel(value)}
-              </span>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className={styles.foot}>
-        <div className={styles.legend} aria-hidden="true">
-          <span>
-            <i className={styles.keyArea} /> Items waiting
+    <div className="timeline">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+        <path className="amount" d={area} />
+        <path className="arrivals" d={bars} style={{ strokeWidth: Math.max(0.8, (W / span) * size * 0.62) }} />
+      </svg>
+      <div className="playhead" style={{ left: `${at}%` }} aria-hidden="true" />
+      <input type="range" min={0} max={span - 1} value={Math.min(day, span - 1)} aria-label="Day of the replay" aria-valuetext={moment(line, day)} onChange={(event) => onSeek(Number(event.target.value))} />
+      <div className="months" aria-hidden="true">
+        {marks.map((mark) => (
+          <span key={mark.at} style={{ left: `${(mark.at / span) * 100}%` }}>
+            {mark.text}
           </span>
-          <span>
-            <i className={styles.keyBottleneck} /> Bottleneck
-          </span>
-          <span>
-            <i className={styles.keyBlocked} /> Blocked by the WIP limit
-          </span>
-          {window && (
-            <span>
-              <i className={styles.keyWindow} /> {window.label}
-            </span>
-          )}
-        </div>
-        <details className={styles.table} onToggle={(event) => setTableOpen(event.currentTarget.open)}>
-          <summary>Show every period as a table</summary>
-          {tableOpen && (
-            <div className={styles.tableScroll}>
-              <table>
-                <caption className="sr-only">Replayed values at the end of each period</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Period</th>
-                    <th scope="col">Arrived</th>
-                    <th scope="col">Finished</th>
-                    {names.map((name, index) => (
-                      <th scope="col" key={index}>
-                        {name} waiting
-                      </th>
-                    ))}
-                    <th scope="col">Bottleneck</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {frames.map((frame) => (
-                    <tr key={frame.period} data-current={frame.period === tick || undefined}>
-                      <th scope="row">{label(frame.period)}</th>
-                      <td>{frame.arrived}</td>
-                      <td>{frame.finished}</td>
-                      {frame.stages.map((stage, index) => (
-                        <td key={index}>
-                          {stage.waiting}
-                          {stage.blocked ? " (blocked)" : ""}
-                        </td>
-                      ))}
-                      <td>{bottleneckName(frame) ?? "None"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </details>
+        ))}
       </div>
     </div>
   );

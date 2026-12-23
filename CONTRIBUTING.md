@@ -1,14 +1,10 @@
 # Contributing
 
-Queueglass accepts changes that keep the engine deterministic and the numbers on screen traceable to an input.
-
-## Before opening a change
+Queueglass accepts changes that keep every number on screen traceable to an input or a run.
 
 1. Run `npm ci` and `npm run verify`.
-2. If controls, layout, or rendering changed, run the browser smoke and inspect both desktop and mobile captures.
-3. Add a focused invariant or replay test for engine changes, and a parsing test for new input formats.
-4. Confirm `npm run audit:secrets` stays green.
+2. If the page changed, build it, start it on port 4173 and run `npm run test:browser`. Look at the screenshots in `output/`.
+3. An engine change needs a test that would fail if it were wrong. If the inference changed, rerun `scripts/calibrate.ts` and `scripts/benchmark.ts`, and commit the new results even when they are worse.
+4. New data comes from its official publisher under terms that allow redistribution. Commit the script that builds it, and add its source, terms, date and SHA-256 to `data/README.md`. Don't add invented records.
 
-Real data is welcome: new worked examples, tracker export formats, and fixtures taken from public datasets. Commit the derivation script with any derived data, name the source and licence in the README and in the UI, and only use data whose licence allows redistribution. Don't add invented records, quotes or outputs.
-
-Good extensions include more export formats, capacity that varies by weekday, items that skip steps, and comparisons between two saved lines.
+Useful next steps: holidays in the calendar, a capacity that changes over time, and simulated lines of several steps in `scripts/calibrate.ts`.

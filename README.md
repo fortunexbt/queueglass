@@ -1,12 +1,16 @@
 # queueglass
 
-Queueglass replays a team's real arrivals through its workflow steps and names the step that limits flow. It then reruns the whole line with one more unit of capacity at each step, so you can see which change would clear a backlog sooner.
+See why your team is slow, and what one change would do.
 
-![queueglass on the BPI Challenge 2019 example. Goods receipt limits flow, the backlog peaks at 78 items on 31 Oct 2018, and the board shows that day.](docs/queueglass.webp)
+Give queueglass the dates your tickets were opened and closed. It works out the line behind them: which days it runs, how much it can clear, how many items it handles at once, and how long items sit out of anyone's hands. Then it tries one change at a time and tells you the odds that each one helps.
+
+![queueglass on tree reports from New York. Beads wait in a glass vessel behind a blue tap, under a one-sentence verdict.](docs/queueglass.webp)
 
 ## Try it
 
-Open <https://queueglass.vercel.app>. It starts on a worked example. For your own line, enter 2 to 8 steps with what each finishes per day or week, an optional WIP limit, and your arrivals as counts, dated counts (`2026-03-02,14`) or the Created column of a Jira, Linear or GitHub export. It all runs in the tab, and the share link keeps the line after the `#`, which browsers don't send to a server.
+Open <https://queueglass.vercel.app>. Drag a blue tap to change a step's capacity, or turn its working days on and off. For your own line, drop in an export from Jira, Linear or GitHub. A created and a closed date per item is enough, and each date column in between adds a step. Without closing dates, paste daily counts and describe the steps yourself.
+
+Everything runs in the tab. A share link keeps the line after the `#`, which browsers don't send to a server. It holds the line and a dozen of the versions that fitted, never the dates of single items. Links from version 2 still open.
 
 To run it locally on Node.js 24:
 
@@ -15,18 +19,28 @@ npm ci
 npm run dev
 ```
 
-`npm run verify` runs the secret scan, lint, types, unit tests and build. `npm run test:browser` drives a production build on port 4173 (`npm run build && npm run start -- -p 4173`) in Playwright.
+## How it works
 
-## What's real
+[`infer.ts`](src/engine/infer.ts) makes up lines, runs your real arrivals through each, and keeps the ones whose dates look like yours. This is approximate Bayesian computation with regression adjustment. It returns 40 lines that fit, not one, so what the dates can't settle stays visibly unsettled.
 
-The example uses purchase-order lines from the CAPEX & SOCS spend area of the BPI Challenge 2019 event log, from a coatings and paints company. B. F. van Dongen (2019), 4TU.ResearchData, [doi:10.4121/uuid:d06aff4b-79f0-45e6-8ec8-e19730c248f1](https://doi.org/10.4121/uuid:d06aff4b-79f0-45e6-8ec8-e19730c248f1), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+[`simulate.ts`](src/engine/simulate.ts) runs every item through every step in continuous time, with working days, parallel hands, uneven job sizes, skipped steps and WIP limits. Every change is rerun on all 40 lines with the same jobs in the same order, so luck cancels out.
 
-[`scripts/derive-bpi2019.mjs`](scripts/derive-bpi2019.mjs) checks the log against 4TU's published MD5 and counts, for each day of 2018, the lines created and the lines reaching each step for the first time. It writes [`data/bpi2019-capex-socs-daily.2026-10-23.csv`](data/bpi2019-capex-socs-daily.2026-10-23.csv), and you can rebuild that file by running the script on `BPI_Challenge_2019.xes` from the DOI. Each step's capacity is that activity's 90th-percentile daily count on the days it ran, which gives 46 goods receipts, 49 invoice receipts and 142 invoice clearings.
+[`src/glass`](src/glass) draws one of those runs. A bubble is an item out of anyone's hands. A solid bead is waiting its turn, and it darkens as it waits. Which vessel a bead is in, and when it may leave, comes from the run.
 
-The replay is a model. [`src/lib/simulation.js`](src/lib/simulation.js) is a deterministic tandem queue. Each period's arrivals join the first step. Steps are then served in reverse order, oldest work ahead of newer, each up to its capacity, so an item moves at most one step per period. The bottleneck in a period is the unblocked step that left the most work waiting. Each +1 figure is a full rerun of the replay with that one capacity raised.
+## Does it work?
 
-## Limits
+**Against exact answers.** The simulator matches the closed-form results for M/M/1, M/M/c, a tandem line, fixed job sizes and a two-step line with a limit. `npm test` checks them.
 
-Capacity is the same every period, weekends included. Every item passes every step, though 23% of the example's lines skip at least one step in the real log, so the example overstates the load on later steps. A line takes at least one period per step, and the cap is 1,000 periods and 8 steps.
+**Against lines I made up.** On 17 simulated steps, the true capacity was inside the 90% range on 16. Of the changes it gave 90% odds or more, 13 of 14 really helped. Of the ones it gave under 10%, 1 of 14 did. Seventeen is a small test: I planned 100 and stopped early. [`calibrate.ts`](scripts/calibrate.ts) picks up where it left off.
 
-Queueglass is MIT licensed, and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose changes.
+**Against real records.** A fixed rule picked 133 streams of New York 311 requests. I stopped after 88, and 80 had enough later requests to score. On those, I inferred each line from the first 60% and forecast 29,700 later requests. Reusing past times, the usual way, did better on average: 4.8 days off against 5.3. The inferred line won on 36 streams and came within 10% on 63. So for a forecast alone, reuse past times. The line adds a reason, and something you can change.
+
+It was clearly worse on 10 of the 80. In the worst one, requests more than doubled and waits didn't move, which a line with a fixed capacity can't do. Your own dates get the same test, and when a step fails it the page says so and gives no advice.
+
+Not tested: lines of several steps against a known truth, and whether a change it recommends works on a real team.
+
+## Data
+
+The example is every report of a dangerous tree in one New York borough in 2023. [`data/README.md`](data/README.md) has the sources, terms, checksums and the script for each file.
+
+Queueglass is MIT licensed. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose changes.
