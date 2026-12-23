@@ -18,7 +18,7 @@ export function poissonDays(perDay: number, days: number, seed: number) {
   });
 }
 
-const steps = (...rates: [capacity: number, hands?: number][]) => rates.map(([capacity, hands = 1], index) => ({ name: `Step ${index + 1}`, capacity, hands }));
+const steps = (...rates: [capacity: number, hands?: number, variation?: number][]) => rates.map(([capacity, hands = 1, variation = 1], index) => ({ name: `Step ${index + 1}`, capacity, hands, variation }));
 
 function line(input: Parameters<typeof normalizeLine>[0]): Line {
   const result = normalizeLine(input);
@@ -57,7 +57,7 @@ export function closedFormChecks(runs = 60): Check[] {
     { name: "One hand, 80% busy: mean wait (M/M/1)", unit: "days", exact: meanWait(8, 10, 1), ...estimate(runs, waitAt(tandem, 8, 0)) },
     { name: "The step after it, 67% busy (Burke's theorem)", unit: "days", exact: meanWait(8, 12, 1), ...estimate(runs, waitAt(tandem, 8, 1)) },
     { name: "Three hands, 80% busy (M/M/c, Erlang C)", unit: "days", exact: meanWait(12, 5, 3), ...estimate(runs, waitAt({ steps: steps([15, 3], [99_999]) }, 12, 0)) },
-    { name: "Every job the same size, 80% busy (Pollaczek–Khinchine)", unit: "days", exact: meanWaitGeneral(8, 10, 0), ...estimate(runs, waitAt({ steps: steps([10], [99_999]), variation: 0 }, 8, 0)) },
+    { name: "Every job the same size, 80% busy (Pollaczek–Khinchine)", unit: "days", exact: meanWaitGeneral(8, 10, 0), ...estimate(runs, waitAt({ steps: steps([10, 1, 0], [99_999]) }, 8, 0)) },
     {
       name: "85th percentile time at one step, 80% busy (M/M/1)",
       unit: "days",

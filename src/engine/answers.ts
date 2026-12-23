@@ -1,0 +1,61 @@
+// Everything the page shows about a line, in the order it is worth having. The worker runs
+// this in slices for the line on screen; the build runs it once for the example, so the page
+// arrives with its answers already in it.
+import { type Line } from "./line.ts";
+import { type Forecast, type Lever, type LimitPoint, type LoadPoint, type Study, CURVE_LOADS, Collector, baselineRuns, candidateChanges, forecast, limitSweep, loadPoint, pullLever } from "./study.ts";
+import { simulate } from "./simulate.ts";
+import { verdict } from "./words.ts";
+
+export type Curve = { step: number; points: LoadPoint[] };
+export type Answers = {
+  study: Study;
+  levers: Lever[];
+  curve: Curve;
+  limits: LimitPoint[];
+  forecast: { period: number; extra: number; result: Forecast };
+};
+export const RUNS = { glance: 6, study: 160, levers: 40, curve: 14, limits: 5, forecast: 160 } as const;
+
+/** The most items ever in the line at once is the day worth opening on. */
+export function busiestDay(counts: Uint32Array) {
+  let busiest = 0;
+  for (const [day, count] of counts.entries()) if (count > counts[busiest]) busiest = day;
+  return busiest;
+}
+
+/** Yields a piece at a time so a worker can drop out when the line changes. */
+export function* answer(line: Line, curveStep: number | null): Generator<Partial<Answers> | null> {
+  const collector = new Collector(line);
+  for (let seed = 1; seed <= RUNS.study; seed += 1) {
+    collector.add(simulate(line, seed));
+    if (seed === RUNS.glance) yield { study: collector.result() };
+    else if (seed % 4 === 0) yield null;
+  }
+  const study = collector.result();
+  yield { study };
+  const baseline = baselineRuns(line, RUNS.levers);
+  const levers: Lever[] = [];
+  for (const change of candidateChanges(line)) {
+    levers.push(pullLever(line, change, baseline));
+    yield null;
+  }
+  yield { levers };
+  const step = curveStep ?? verdict(line, study, levers).step;
+  yield* curve(line, step);
+  yield { limits: limitSweep(line, RUNS.limits) };
+}
+
+export function* curve(line: Line, step: number): Generator<Partial<Answers> | null> {
+  const points: LoadPoint[] = [];
+  for (const load of CURVE_LOADS) {
+    points.push(loadPoint(line, step, load, RUNS.curve));
+    yield null;
+  }
+  yield { curve: { step, points } };
+}
+
+export function allAnswers(line: Line, period: number): Answers {
+  let answers: Partial<Answers> = {};
+  for (const part of answer(line, null)) answers = { ...answers, ...part };
+  return { ...answers, forecast: { period, extra: 0, result: forecast(line, period, 0, RUNS.forecast) } } as Answers;
+}

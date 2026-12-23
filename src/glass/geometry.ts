@@ -10,6 +10,8 @@ export type Vessel = {
   /** Where the stopcock sits, and the neck's half-width there. */
   gate: number;
   neck: number;
+  /** Radius of the stopcock's plug. */
+  plug: number;
   /** The side arm that carries items past this step, or null when none skip it. */
   arm: { from: number; to: number; reach: number } | null;
 };
@@ -53,12 +55,13 @@ export function buildApparatus(orientation: Orientation, necks: number[], skippe
   const vessels = necks.map((neck, index): Vessel => {
     const start = lead + cell * index;
     return {
-      from: start + cell * 0.07,
-      to: start + cell * 0.82,
+      from: start + cell * 0.09,
+      to: start + cell * 0.79,
       radius: bulb,
-      gate: start + cell * 0.905,
+      gate: start + cell * 0.865,
       neck: Math.min(neck, bulb * 0.42),
-      arm: skipped[index] ? { from: start + cell * 0.018, to: start + cell * 0.99, reach: bulb + (across ? 32 : 20) } : null,
+      plug: Math.min(neck, bulb * 0.42) + Math.min(12, cell * 0.05),
+      arm: skipped[index] ? { from: start + cell * 0.012, to: start + cell * 0.992, reach: bulb + (across ? 32 : 20) } : null,
     };
   });
   const samples = Math.ceil(length) + 1;

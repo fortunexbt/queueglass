@@ -22,6 +22,8 @@ export type StepStudy = {
   load: number;
   /** Mean days at the step, and how those split up. */
   days: number;
+  /** Out of everyone's hands, which no capacity here changes. */
+  away: number;
   closed: number;
   queued: number;
   blocked: number;
@@ -31,8 +33,6 @@ export type Study = {
   runs: number;
   spread: Spread;
   steps: StepStudy[];
-  /** For everything that arrived up to the end of each period: the day it is all done, at 50, 80 and 95%. */
-  doneBy: [number, number, number][];
 };
 
 const quantile = (sorted: ArrayLike<number>, share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
@@ -52,13 +52,12 @@ export function timesThrough(run: Run) {
 
 export class Collector {
   private times: Float64Array[] = [];
-  private totals: { days: number; closed: number; queued: number; blocked: number; visits: number }[];
-  private doneBy: Float64Array[] = [];
+  private totals: { days: number; away: number; closed: number; queued: number; blocked: number; visits: number }[];
   private line: Line;
 
   constructor(line: Line) {
     this.line = line;
-    this.totals = line.steps.map(() => ({ days: 0, closed: 0, queued: 0, blocked: 0, visits: 0 }));
+    this.totals = line.steps.map(() => ({ days: 0, away: 0, closed: 0, queued: 0, blocked: 0, visits: 0 }));
   }
 
   add(run: Run) {
@@ -72,22 +71,16 @@ export class Collector {
         if (Number.isNaN(enter)) continue;
         const begin = run.begin[step][item];
         const leave = run.leave[step][item];
-        const open = openTime(begin) - openTime(enter);
+        const ready = run.ready[step][item];
+        const open = openTime(begin) - openTime(ready);
+        total.away += ready - enter;
         total.visits += 1;
         total.days += leave - enter;
         total.blocked += leave - run.finish[step][item];
         total.queued += open;
-        total.closed += begin - enter - open;
+        total.closed += begin - ready - open;
       }
     }
-    const size = periodDays(line);
-    const latest = new Float64Array(line.arrivals.length);
-    let done = 0;
-    for (let period = 0, item = 0; period < latest.length; period += 1) {
-      while (item < run.count && run.arrive[item] < (period + 1) * size) done = Math.max(done, run.done[item++]);
-      latest[period] = done;
-    }
-    this.doneBy.push(latest);
   }
 
   result(): Study {
@@ -98,18 +91,12 @@ export class Collector {
       at += times.length;
     }
     const load = loads(this.line);
-    const column = new Float64Array(this.doneBy.length);
     return {
       runs: this.times.length,
       spread: spreadOf(all),
-      steps: this.totals.map(({ visits, days, closed, queued, blocked }, step) => {
+      steps: this.totals.map(({ visits, days, away, closed, queued, blocked }, step) => {
         const share = (value: number) => (visits ? value / visits : 0);
-        return { load: load[step], days: share(days), closed: share(closed), queued: share(queued), blocked: share(blocked) };
-      }),
-      doneBy: this.line.arrivals.map((_, period) => {
-        for (const [run, latest] of this.doneBy.entries()) column[run] = latest[period];
-        const sorted = column.slice().sort();
-        return [quantile(sorted, 0.5), quantile(sorted, 0.8), quantile(sorted, 0.95)];
+        return { load: load[step], days: share(days), away: share(away), closed: share(closed), queued: share(queued), blocked: share(blocked) };
       }),
     };
   }
@@ -182,7 +169,7 @@ function evenArrivals(line: Line): number[] {
 }
 
 export function applyChange(line: Line, change: Change): Line {
-  if (change.kind === "alike") return { ...line, variation: Math.round(line.variation * 50) / 100 };
+  if (change.kind === "alike") return { ...line, steps: line.steps.map((step) => ({ ...step, variation: Math.round(step.variation * 50) / 100 })) };
   if (change.kind === "even") return { ...line, arrivals: evenArrivals(line) };
   if (change.kind === "days") return reopen(line, change.step, change.open);
   return {
@@ -207,7 +194,7 @@ export function candidateChanges(line: Line): Change[] {
     }
     if (best) changes.push({ kind: "days", step, open: best.open });
   }
-  if (line.variation > 0) changes.push({ kind: "alike" });
+  if (line.steps.some((step) => step.variation > 0)) changes.push({ kind: "alike" });
   changes.push({ kind: "even" });
   return changes;
 }
@@ -308,6 +295,40 @@ export function limitSweep(line: Line, runs: number): LimitPoint[] {
 
 /** The smallest limit that keeps 95% of the output. */
 export const kneeOf = (points: LimitPoint[]) => points.find((point) => point.share >= 0.95) ?? points.at(-1)!;
+
+// The forecast: when everything taken in by a given day will be out.
+
+export type Forecast = {
+  /** Chance that it is all done by the end of each day, from the first day it could be. */
+  days: { day: number; chance: number }[];
+  p50: number;
+  p80: number;
+  p95: number;
+};
+
+/** `extra` more items land on `period`, on top of what the line recorded. */
+export function forecast(line: Line, period: number, extra: number, runs: number): Forecast {
+  const arrivals = line.arrivals.slice(0, period + 1);
+  arrivals[period] += extra;
+  // Later work can't overtake at a first-come step, so it can be left out.
+  const cut = { ...line, arrivals };
+  const ends: number[] = [];
+  for (let seed = 1; seed <= runs; seed += 1) {
+    const { done } = simulate(cut, seed);
+    let latest = 0;
+    for (const time of done) latest = Math.max(latest, time);
+    ends.push(latest);
+  }
+  ends.sort((left, right) => left - right);
+  const first = Math.floor(ends[0]);
+  const last = Math.floor(ends.at(-1)!);
+  return {
+    days: Array.from({ length: last - first + 1 }, (_, index) => ({ day: first + index, chance: ends.filter((end) => end < first + index + 1).length / runs })),
+    p50: quantile(ends, 0.5),
+    p80: quantile(ends, 0.8),
+    p95: quantile(ends, 0.95),
+  };
+}
 
 // Little's law, measured two independent ways on one run.
 

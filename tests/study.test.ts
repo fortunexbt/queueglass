@@ -6,7 +6,7 @@ import { poissonDays } from "../src/engine/checks.ts";
 import { EXAMPLE_FILE, exampleLine } from "../src/engine/example.ts";
 import { type LineInput, normalizeLine } from "../src/engine/line.ts";
 import { draw, simulate } from "../src/engine/simulate.ts";
-import { applyChange, baselineRuns, candidateChanges, kneeOf, limitSweep, littlesLaw, loadPoint, loads, pullLever, rankLevers, studyLine, timesThrough } from "../src/engine/study.ts";
+import { applyChange, baselineRuns, candidateChanges, forecast, kneeOf, limitSweep, littlesLaw, loadPoint, loads, pullLever, rankLevers, studyLine, timesThrough } from "../src/engine/study.ts";
 import { changeText, days, moment, openDaysText, verdict } from "../src/engine/words.ts";
 
 const make = (input: LineInput) => {
@@ -75,7 +75,7 @@ test("levers change only what they say", async () => {
     const total = (values: number[]) => values.slice(monday, monday + 7).reduce((sum, count) => sum + count, 0);
     assert.equal(total(even.arrivals), total(line.arrivals), "each week keeps its own total");
   }
-  assert.equal(applyChange(line, { kind: "alike" }).variation, 0.5);
+  assert.equal(applyChange(line, { kind: "alike" }).steps[1].variation, 0.5);
   assert.match(changeText(line, { kind: "capacity", step: 0 }), /from 46 to 51 a day/);
 });
 
@@ -98,16 +98,19 @@ test("a WIP limit trades output for speed", () => {
 
 test("the forecast covers what it claims to", async () => {
   const line = await example();
-  const { doneBy } = studyLine(line, 120);
   const period = 303;
+  const { p80, days: chances } = forecast(line, period, 0, 120);
   const truth = Array.from({ length: 200 }, (_, index) => {
     const run = simulate(line, 5000 + index);
     let latest = 0;
     for (let item = 0; item < run.count && run.arrive[item] < period + 1; item += 1) latest = Math.max(latest, run.done[item]);
     return latest;
   });
-  const covered = truth.filter((time) => time <= doneBy[period][1]).length / truth.length;
+  const covered = truth.filter((time) => time <= p80).length / truth.length;
   assert.ok(covered > 0.68 && covered < 0.9, `80% forecast covered ${covered}`);
+  assert.equal(chances.at(-1)!.chance, 1);
+  assert.ok(chances.every(({ chance }, index) => !index || chance >= chances[index - 1].chance));
+  assert.ok(forecast(line, period, 400, 30).p80 > p80 + 6, "400 more items push it past another Thursday");
 });
 
 test("Little's law holds on a run, measured two ways", async () => {

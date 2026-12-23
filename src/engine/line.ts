@@ -1,9 +1,11 @@
 import { EVERY_DAY, type OpenDays } from "./calendar.ts";
 
-export const STEP_COUNT = [2, 8] as const;
+export const STEP_COUNT = [1, 8] as const;
 export const CAPACITY_RANGE = [0.1, 99_999] as const;
 export const HANDS_RANGE = [1, 50] as const;
 export const VARIATION_RANGE = [0, 2] as const;
+export const AWAY_RANGE = [0, 3650] as const;
+export const SPREAD_RANGE = [0, 3] as const;
 export const MAX_PERIODS = 1000;
 export const NAME_LENGTH = 24;
 
@@ -17,13 +19,19 @@ export type Step = {
   /** Share of items that visit this step, 0 to 1. */
   visits: number;
   open: OpenDays;
+  /** Coefficient of variation of job sizes: 0 all alike, 1 exponential. */
+  variation: number;
+  /**
+   * Days an item spends at this step that no capacity here touches: waiting on a supplier, a
+   * customer, a payment term. The median, and the spread (sigma) of a lognormal around it.
+   */
+  away: number;
+  awaySpread: number;
 };
 export type Line = {
   steps: Step[];
   /** Most items at each step after the first, waiting or being worked on. */
   wipLimit: number | null;
-  /** Coefficient of variation of job sizes: 0 all alike, 1 exponential. */
-  variation: number;
   arrivals: number[];
   unit: Unit;
   /** ISO date of the first period, or null when only counts are known. */
@@ -33,7 +41,6 @@ export type Line = {
 export type LineInput = {
   steps?: Partial<Record<keyof Step, unknown>>[];
   wipLimit?: unknown;
-  variation?: unknown;
   arrivals?: unknown[];
   unit?: unknown;
   start?: string | null;
@@ -60,6 +67,9 @@ export function normalizeLine(input: LineInput): Line | null {
       hands: clamp(step.hands ?? 1, HANDS_RANGE) ?? 1,
       visits: clamp(step.visits ?? 1, [0.01, 1], 2) ?? 1,
       open: open || EVERY_DAY,
+      variation: clamp(step.variation ?? 1, VARIATION_RANGE, 2) ?? 1,
+      away: clamp(step.away ?? 0, AWAY_RANGE, 2) ?? 0,
+      awaySpread: clamp(step.awaySpread ?? 0, SPREAD_RANGE, 2) ?? 0,
     });
   }
   if (steps.length < STEP_COUNT[0]) return null;
@@ -68,7 +78,6 @@ export function normalizeLine(input: LineInput): Line | null {
   return {
     steps,
     wipLimit: blank(input.wipLimit) ? null : clamp(input.wipLimit, [1, 99_999]),
-    variation: blank(input.variation) ? 1 : (clamp(input.variation, VARIATION_RANGE, 2) ?? 1),
     arrivals: arrivals as number[],
     unit: input.unit === "week" ? "week" : "day",
     start: input.start ?? null,

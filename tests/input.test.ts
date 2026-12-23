@@ -72,9 +72,8 @@ test("a busy day is the 90th percentile of the days with any work", () => {
 
 test("a line survives the share link", () => {
   const line = normalizeLine({
-    steps: [{ name: "Code review: PRs", capacity: 6.5, hands: 3, open: 31 }, { name: "QA & merge", capacity: 4, visits: 0.6, open: 8 }],
+    steps: [{ name: "Code review: PRs", capacity: 6.5, hands: 3, open: 31, variation: 0.4, away: 2.25, awaySpread: 0.8 }, { name: "QA & merge", capacity: 4, visits: 0.6, open: 8 }],
     wipLimit: 5,
-    variation: 0.4,
     arrivals: [3, 0, 7],
     unit: "week",
     start: "2026-03-02",
@@ -88,11 +87,10 @@ test("links made by version 2 open the line they described", () => {
   const line = decodeLine("#s=Review%3A3&s=Merge%3A2&wip=2&unit=day&start=2026-03-02&a=4,1,0,1");
   assert.deepEqual(line, {
     steps: [
-      { name: "Review", capacity: 3, hands: 1, visits: 1, open: 127 },
-      { name: "Merge", capacity: 2, hands: 1, visits: 1, open: 127 },
+      { name: "Review", capacity: 3, hands: 1, visits: 1, open: 127, variation: 1, away: 0, awaySpread: 0 },
+      { name: "Merge", capacity: 2, hands: 1, visits: 1, open: 127, variation: 1, away: 0, awaySpread: 0 },
     ],
     wipLimit: 2,
-    variation: 1,
     arrivals: [4, 1, 0, 1],
     unit: "day",
     start: "2026-03-02",
