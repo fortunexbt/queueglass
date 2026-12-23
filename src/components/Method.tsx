@@ -37,7 +37,7 @@ export default function Method({ calibration, benchmark }: { calibration: Calibr
       <div>
         <h2>Lines where I knew the answer</h2>
         <p>
-          I made {calibration.cases} lines, kept only the dates, and asked for the line back. The true capacity was inside the range on {Math.round((held.capacity ?? 0) * calibration.cases)} of them; ranges meant to hold nine times in ten should manage about {Math.round(calibration.cases * 0.9)}. {calibration.busyCases} of the lines were at least 70% busy, and there the middle guess was typically {percent(calibration.busyCapacityError)} off. That is a small test, so read it as a sanity check.
+          I made {calibration.cases} lines, kept only the dates, and asked for the line back. The true capacity was inside the range on {Math.round((held.capacity ?? 0) * calibration.cases)} of them, where ranges meant to hold nine times in ten should manage about {Math.round(calibration.cases * 0.9)}. On the {calibration.busyCases} that were at least 70% busy, the middle guess was typically {percent(calibration.busyCapacityError)} off. That is a small test, so read it as a sanity check.
         </p>
         <table>
           <caption>Did a change help as often as it said it would?</caption>

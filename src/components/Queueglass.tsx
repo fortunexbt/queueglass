@@ -95,7 +95,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
       untouched.current = false;
       setLine(next);
       if (settled) ask({ kind: "line", line: next, belief: doubts, curveStep: null });
-      else ask({ kind: "glance", line: next, belief: doubts });
+      else ask({ kind: "glance", line: next, original, belief: doubts });
       window.clearTimeout(settle.current);
       settle.current = window.setTimeout(() => {
         const fragment = encodeLine(next, doubts);
@@ -103,7 +103,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
         window.history.replaceState(null, "", next === example.line ? url : `${url}#${fragment}`);
       }, 250);
     },
-    [ask, belief, example],
+    [ask, belief, example, original],
   );
   /** A different line altogether, not a change to this one. */
   const load = useCallback(
@@ -221,7 +221,10 @@ export default function Queueglass({ example, about, built, children }: { exampl
   };
 
   const today = Math.min(day, seen.span - 1);
-  const faster = before.spread.p85 - study.spread.p85;
+  const usual = (answers.against ?? before).spread.p85;
+  const faster = usual - study.spread.p85;
+  // Until the first rerun lands, the numbers still belong to the line before the change.
+  const rerunning = study === before;
 
   return (
     <>
@@ -239,35 +242,40 @@ export default function Queueglass({ example, about, built, children }: { exampl
         <div className="verdict">
           <h1 id="verdict">{progress ? "Working backwards from your dates." : answered.title}</h1>
           <div className="then" aria-live="polite">
+            <div className="said" data-off={progress || trouble || changed ? "" : undefined}>
+              <p>
+                {isExample && `${about} `}
+                {answered.detail}
+              </p>
+              {answered.lever && (
+                <button type="button" className="turn" onClick={() => tryChange(answered.lever!.change)}>
+                  {answered.lever.change.kind === "days" ? "Turn that tap" : "Try that change"}
+                </button>
+              )}
+            </div>
             {progress ? (
-              <>
+              <div className="said">
                 <p>{progress.checking ? "Hiding the last part of the record and checking the line against it." : `Trying out lines until some behave like yours. Step ${progress.step + 1} of ${progress.steps}.`}</p>
                 <progress max={1} value={progress.share} aria-label="Working backwards" />
-              </>
+              </div>
             ) : trouble ? (
-              <p className="trouble">{trouble}</p>
-            ) : changed ? (
-              <>
-                <p>
-                  With your change, slow items take <b>{days(study.spread.p85)}</b> instead of <b>{days(before.spread.p85)}</b>.{" "}
-                  {Math.abs(faster) < 0.05 ? "That is no real difference." : faster > 0 ? `That is ${days(faster)} sooner.` : `That is ${days(-faster)} later.`}
-                </p>
-                <button type="button" className="turn" onClick={undo}>
-                  Put it back
-                </button>
-              </>
+              <p className="said trouble">{trouble}</p>
             ) : (
-              <>
-                <p>
-                  {isExample && `${about} `}
-                  {answered.detail}
-                </p>
-                {answered.lever && (
-                  <button type="button" className="turn" onClick={() => tryChange(answered.lever!.change)}>
-                    {answered.lever.change.kind === "days" ? "Turn that tap" : "Try that change"}
+              changed && (
+                <div className="said">
+                  {rerunning ? (
+                    <p>Rerunning the line with your change.</p>
+                  ) : (
+                    <p>
+                      With your change, slow items take <b>{days(study.spread.p85)}</b> instead of <b>{days(usual)}</b>.{" "}
+                      {Math.abs(faster) < 0.05 ? "That is no real difference." : faster > 0 ? `That is ${days(faster)} sooner.` : `That is ${days(-faster)} later.`}
+                    </p>
+                  )}
+                  <button type="button" className="turn" onClick={undo}>
+                    Put it back
                   </button>
-                )}
-              </>
+                </div>
+              )
             )}
           </div>
         </div>
@@ -374,7 +382,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
           <ForecastRack line={line} day={Math.floor(answers.forecast.period * periodDays(line))} batch={batch} result={answers.forecast.result} busy={answers.forecast.batch !== batch} onBatch={setBatch} />
         </section>
 
-        <section className="part flip" aria-labelledby="limit-title">
+        {line.steps.length > 1 && <section className="part flip" aria-labelledby="limit-title">
           <div className="lead">
             <h2 id="limit-title">What a WIP limit buys</h2>
             <p>
@@ -383,7 +391,7 @@ export default function Queueglass({ example, about, built, children }: { exampl
             <p>A limit doesn&rsquo;t finish the pile sooner. It keeps it at the front, where you can still change its order. Tap a tube to set it.</p>
           </div>
           <LimitTrade limits={limits} limit={line.wipLimit} patience={patience} onLimit={(limit) => adopt({ ...line, wipLimit: limit })} />
-        </section>
+        </section>}
 
         <section id="your-line" className="part whole" aria-labelledby="line-title">
           <h2 id="line-title">Your line</h2>

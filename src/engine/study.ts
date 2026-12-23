@@ -249,7 +249,7 @@ export const rankLevers = (levers: Lever[]) => [...levers].sort((left, right) =>
 // The load curve: what happens to time through the line as one step gets busier.
 
 export type LoadPoint = { load: number; capacity: number; p50: number; p85: number };
-export const CURVE_LOADS = [0.3, 0.4, 0.5, 0.6, 0.68, 0.75, 0.81, 0.86, 0.9, 0.94, 0.97, 1, 1.04];
+export const CURVE_LOADS = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.68, 0.75, 0.81, 0.86, 0.9, 0.94, 0.97, 1, 1.04];
 
 export function loadPoint(line: Line, step: number, load: number, runs: number, belief: Belief | null = null): LoadPoint {
   const capacity = (line.steps[step].capacity * loads(line)[step]) / load;

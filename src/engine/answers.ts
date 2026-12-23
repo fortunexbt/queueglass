@@ -10,12 +10,14 @@ import { verdict } from "./words.ts";
 export type Curve = { step: number; points: LoadPoint[] };
 export type Answers = {
   study: Study;
+  /** While dragging: the unchanged line on the same few runs, so the difference isn't luck. */
+  against?: Study | null;
   levers: Lever[];
   curve: Curve;
   limits: LimitPoint[];
   forecast: { period: number; batch: number; result: Forecast };
 };
-export const RUNS = { glance: 6, study: 160, levers: 40, curve: 14, limits: 5, forecast: 160 } as const;
+export const RUNS = { glance: 8, study: 160, levers: 40, curve: 14, limits: 5, forecast: 160 } as const;
 
 /** The most items ever in the line at once is the day worth opening on. */
 export function busiestDay(counts: Uint32Array) {
@@ -29,11 +31,10 @@ export function* answer(line: Line, belief: Belief | null, curveStep: number | n
   const collector = new Collector(line);
   for (let seed = 1; seed <= RUNS.study; seed += 1) {
     collector.add(simulate(possible(line, belief, seed), seed));
-    if (seed === RUNS.glance) yield { study: collector.result() };
-    else if (seed % 4 === 0) yield null;
+    if (seed % 4 === 0) yield null;
   }
   const study = collector.result();
-  yield { study };
+  yield { study, against: null };
   const baseline = baselineRuns(line, RUNS.levers, belief);
   yield null;
   const worth = worthOf(study.spread.p85);

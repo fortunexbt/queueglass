@@ -32,7 +32,16 @@ export default function LoadCurve({ line, study, curve, patience, onStep, onCapa
   const load = study.steps[step]?.load ?? low;
   const here = between(points, load, "p85");
   const { capacity, name } = line.steps[step];
-  const path = (key: "p85" | "p50") => points.map((point, index) => `${index ? "L" : "M"}${x(point.load).toFixed(1)} ${y(point[key]).toFixed(1)}`).join("");
+  /** The curve up to where it leaves the top of the chart. */
+  const seen = (key: "p85" | "p50") => {
+    const over = points.findIndex((point) => point[key] > top);
+    if (over <= 0) return points.map((point) => ({ load: point.load, time: point[key] }));
+    const [left, right] = [points[over - 1], points[over]];
+    const share = (top - left[key]) / (right[key] - left[key]);
+    return [...points.slice(0, over).map((point) => ({ load: point.load, time: point[key] })), { load: left.load + share * (right.load - left.load), time: top }];
+  };
+  const path = (key: "p85" | "p50") => seen(key).map(({ load: at, time }, index) => `${index ? "L" : "M"}${x(at).toFixed(1)} ${y(time).toFixed(1)}`).join("");
+  const tube = seen("p85");
   // The load falls as capacity rises, so the product stays put while dragging.
   const demand = capacity * load;
   const move = (event: ReactPointerEvent, settled: boolean) => {
@@ -78,7 +87,7 @@ export default function LoadCurve({ line, study, curve, patience, onStep, onCapa
             </text>
           </g>
         ))}
-        {[0.4, 0.6, 0.8, 1].map((mark) => (
+        {[0.2, 0.4, 0.6, 0.8, 1].map((mark) => (
           <text key={mark} x={x(mark)} y={H - 20} textAnchor="middle">
             {Math.round(mark * 100)}%
           </text>
@@ -86,8 +95,8 @@ export default function LoadCurve({ line, study, curve, patience, onStep, onCapa
         <path className="median" d={path("p50")} />
         <path className="glass-out" d={path("p85")} />
         <path className="glass-in" d={path("p85")} />
-        {points.slice(1).map((point, index) => (
-          <path key={point.load} className="fill" stroke={dye((point.p85 + points[index].p85) / 2 / patience)} d={`M${x(points[index].load)} ${y(points[index].p85)}L${x(point.load)} ${y(point.p85)}`} />
+        {tube.slice(1).map((point, index) => (
+          <path key={point.load} className="fill" stroke={dye((point.time + tube[index].time) / 2 / patience)} d={`M${x(tube[index].load)} ${y(tube[index].time)}L${x(point.load)} ${y(point.time)}`} />
         ))}
         <path className="glass-shine" d={path("p85")} />
         <path className="drop" d={`M${x(load)} ${y(here)}V${H - BOX.bottom}`} />
@@ -97,7 +106,7 @@ export default function LoadCurve({ line, study, curve, patience, onStep, onCapa
         Across: how busy {name} is while it&rsquo;s open. Up: days until 85 in 100 items are through. The thin line is the median.
       </p>
       <p className="reading">
-        At {number(capacity)} {perUnit(line)}, {name} is {Math.round(load * 100)}% busy and slow items take {days(here)}.{" "}
+        At {number(capacity)} {perUnit(line)}, {name} is {Math.round(load * 100)}% busy and slow items take {days(study.spread.p85)}.{" "}
         {load < 0.94 ? `Let it fill to 97% and they would take ${days(between(points, 0.97, "p85"))}.` : "It is on the steep part, where a little more work costs a lot of time."}
       </p>
     </div>

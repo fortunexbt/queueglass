@@ -42,7 +42,9 @@ test("a step that runs one day a week is named for its day, not its capacity", (
   assert.ok(study.steps[2].closed > study.steps[2].days * 0.8);
   const best = rankLevers(levers)[0];
   assert.equal(best.change.kind, "days");
-  assert.ok(best.saved > 2 && best.helped > best.runs * 0.9, `${best.saved} saved in ${best.helped} of ${best.runs}`);
+  // One more day a week, not all five: the longest gap between days falls from 7 to 5.
+  assert.ok(best.saved > 1.5 && best.helped > best.runs * 0.9, `${best.saved} saved in ${best.helped} of ${best.runs}`);
+  assert.ok(Math.abs(best.saved - (study.spread.p85 - best.spread.p85)) < 0.3, "the saving is the gap between the two lines");
   for (const lever of levers) if (lever.change.kind === "capacity") assert.ok(lever.saved < 0.1);
 });
 

@@ -43,8 +43,11 @@ ol { list-style: none; padding: 0; }
 .opening { max-width: 1680px; margin: 0 auto; }
 .verdict { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px 56px; align-items: end; max-width: 1440px; margin: 0 auto; padding: 20px max(56px, var(--edge)) 0; min-height: 168px; }
 .verdict h1 { font-size: clamp(2.1rem, 4.1vw, 3.75rem); line-height: 1.04; letter-spacing: -0.025em; }
-.verdict .then { display: grid; justify-items: start; gap: 12px; font-size: 1.125rem; line-height: 1.42; }
+.verdict .then { display: grid; align-items: end; font-size: 1.125rem; line-height: 1.42; }
 .verdict .then p { text-wrap: pretty; }
+/* What it said first keeps its place while a change is shown, so the glass never moves. */
+.said { grid-area: 1 / 1; display: grid; justify-items: start; gap: 12px; }
+.said[data-off] { visibility: hidden; }
 
 /* The glass */
 .stage { position: relative; width: 100%; margin: 6px 0 118px; container-type: inline-size; }
@@ -211,6 +214,7 @@ figcaption { color: var(--dim); font-size: 1rem; line-height: 1.4; margin-top: 1
 .words { padding-top: 128px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 72px; }
 .words h2 { font-size: 1.75rem; letter-spacing: -0.015em; margin-bottom: 0.5em; }
 .words p { max-width: 38em; margin-bottom: 0.85em; }
+.words table + p { margin-top: 1em; }
 .words table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .words th, .words td { text-align: right; padding: 8px 0 8px 18px; font-weight: 400; border-top: 1px solid var(--rule); vertical-align: top; }
 .words th:first-child, .words td:first-child { text-align: left; padding-left: 0; }

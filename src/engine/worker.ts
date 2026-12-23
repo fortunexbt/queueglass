@@ -1,16 +1,15 @@
 import { type Answers, RUNS, answer, curve } from "./answers.ts";
-import { type Belief, possible } from "./belief.ts";
+import { type Belief } from "./belief.ts";
 import { type Line } from "./line.ts";
 import { type Dated } from "./record.ts";
-import { simulate } from "./simulate.ts";
-import { Collector, forecast } from "./study.ts";
+import { forecast, studyLine } from "./study.ts";
 import { type Progress, type Understood, understand } from "./understand.ts";
 
 type About = { line: Line; belief: Belief | null };
 export type Ask =
   | ({ kind: "line"; id: number; curveStep: number | null } & About)
   /** While something is being dragged: a few runs, straight away. */
-  | ({ kind: "glance"; id: number } & About)
+  | ({ kind: "glance"; id: number; original: Line } & About)
   | ({ kind: "curve"; id: number; step: number } & About)
   | ({ kind: "forecast"; id: number; period: number; batch: number } & About)
   /** Work backwards from dates to a line. */
@@ -32,10 +31,8 @@ async function run(ask: Ask, slot: keyof typeof newest, parts: Generator<Part | 
   postMessage({ id: ask.id, kind: ask.kind, part: {}, finished: true } satisfies Reply);
 }
 
-function* glance({ line, belief }: About): Generator<Part> {
-  const collector = new Collector(line);
-  for (let seed = 1; seed <= RUNS.glance; seed += 1) collector.add(simulate(possible(line, belief, seed), seed));
-  yield { study: collector.result() };
+function* glance({ line, original, belief }: Extract<Ask, { kind: "glance" }>): Generator<Part> {
+  yield { study: studyLine(line, RUNS.glance, belief), against: studyLine(original, RUNS.glance, belief) };
 }
 function* chances({ line, belief, period, batch }: Extract<Ask, { kind: "forecast" }>): Generator<Part | null> {
   yield null;

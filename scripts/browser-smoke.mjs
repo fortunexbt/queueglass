@@ -75,9 +75,13 @@ async function drive(engine, size) {
     for (let step = 1; step <= 6; step += 1) await page.mouse.move(size === "phone" ? x + step * 3 : x, size === "phone" ? y : y + step * 6);
     await page.mouse.up();
     assert.ok(Number(await grip.getAttribute("aria-valuenow")) > before, "dragging the grip opened the neck");
+    const moved = await grip.boundingBox();
+    assert.ok(size === "phone" ? Math.abs(moved.y - box.y) < 1 : Math.abs(moved.x - box.x) < 1, "the glass stays put while the sentence changes");
     await page.getByText("With your change").waitFor();
     await page.screenshot({ path: path.join(output, `${engine}-${size}-changed.png`) });
     await page.waitForFunction(() => location.hash.includes("a="));
+    await page.waitForFunction(() => /sooner|no real difference/.test(document.querySelector(".verdict").innerText));
+    assert.doesNotMatch(await detail(), /later/, "more capacity never makes slow items later");
     const link = page.url();
     await grip.focus();
     await page.keyboard.press("ArrowDown");
@@ -107,10 +111,9 @@ async function drive(engine, size) {
     // Dates in, a line out: the export only closes tickets on Thursdays.
     await page.locator("#arrivals").fill(thursdayExport());
     await page.getByRole("button", { name: "Work it out" }).click();
-    await page.waitForFunction(() => document.querySelectorAll(".labels li").length === 1, null, { timeout: 120_000 });
+    await page.waitForFunction(() => /Thursday/.test(document.querySelector(".verdict")?.innerText ?? ""), null, { timeout: 120_000 });
     const days = page.locator(".labels .week button");
     assert.deepEqual(await days.evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-pressed"))), ["false", "false", "false", "true", "false", "false", "false"]);
-    await page.waitForFunction(() => /Thursday/.test(document.querySelector(".verdict")?.textContent ?? ""), null, { timeout: 60_000 });
     console.log(`  ${label}: "${await title()}" ${await detail()}`);
 
     await page.screenshot({ path: path.join(output, `${engine}-${size}-dates.png`) });
@@ -141,4 +144,13 @@ async function drive(engine, size) {
   }
 }
 
-for (const engine of wanted) for (const size of Object.keys(sizes)) await drive(engine, size);
+let failed = 0;
+for (const engine of wanted) {
+  for (const size of Object.keys(sizes)) {
+    await drive(engine, size).catch((error) => {
+      failed += 1;
+      console.error(`FAILED ${engine} ${size}: ${error.message}\n${error.stack?.split("\n").find((line) => line.includes("browser-smoke"))}`);
+    });
+  }
+}
+process.exitCode = failed ? 1 : 0;

@@ -89,7 +89,7 @@ test("a step's record skips what skipped it and keeps what is still there", () =
   assert.equal(check.record.firstWeekday, 0, "day 4 after 1 January 1970 is a Monday");
   const out = stepRecord(dated, 2);
   assert.deepEqual([...out.record.reached], [1, 2, 4]);
-  assert.deepEqual([...asOf(out.record, 5).left], [-1, -1], "on day 5 nobody knew yet");
+  assert.deepEqual([...asOf(out.record, 5).left], [-1, -1, -1], "on day 5 nobody knew yet");
 });
 
 test("the forecast score is the distance when a forecast is certain", () => {
