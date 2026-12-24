@@ -43,4 +43,6 @@ Not tested: lines of several steps against a known truth, and whether a change i
 
 The example is every report of a dangerous tree in one New York borough in 2023. [`data/README.md`](data/README.md) has the sources, terms, checksums and the script for each file.
 
+If Queueglass is useful to you, you can [support this project](https://fortunexbt.com/support).
+
 Queueglass is MIT licensed. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose changes.
