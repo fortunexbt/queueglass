@@ -118,6 +118,9 @@ export default function Method({ calibration, benchmark }: { calibration: Calibr
         <p>
           Made by <a href="https://github.com/fortunexbt">fortunexbt</a>. Your dates never leave this tab: there is no server, no account and no tracking.
         </p>
+        <p>
+          <a href="https://fortunexbt.com/support">Support this project</a>
+        </p>
       </footer>
     </section>
   );
