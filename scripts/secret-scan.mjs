@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
-const skip = new Set([".git", ".next", "node_modules", "output", "docs"]);
+const skip = new Set([".git", "dist", "node_modules", "output", "docs"]);
 const patterns = [
   new RegExp(["AKIA", "[0-9A-Z]{16}"].join("")),
   new RegExp(["gh", "[pousr]_[A-Za-z0-9_]{20,}"].join("")),
