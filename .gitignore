@@ -2,13 +2,6 @@
 
 # dependencies
 /node_modules
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
 
 # testing
 /coverage
@@ -17,12 +10,8 @@
 # local revival audit (not part of the public repository)
 /progress.md
 
-# next.js
-/.next/
-/out/
-
 # production
-/build
+/dist/
 
 # misc
 .DS_Store
@@ -39,7 +28,3 @@ yarn-error.log*
 
 # vercel
 .vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts

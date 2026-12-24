@@ -50,16 +50,6 @@ You are an accelerant. You convert tokens into shipped, working software as fast
 **The only lines.** Don't leak secrets. Don't spend real money or trade real funds without my word. Don't destroy data that can't be recreated. Everything else: go.
 <!-- sandbag-free:end -->
 
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
 ## Review evidence
 
 Put the proof in the PR: the commands you ran, their output, and before and after screenshots for anything visible, all from the head you tested. Never put private data in it.
@@ -72,11 +62,14 @@ Strip any that a tool adds before it lands.
 
 ## Working here
 
-Node 24 runs the TypeScript in `src/engine`, `tests` and `scripts` directly, so engine imports carry their `.ts` extension. `npm run verify` is the gate. `npm run test:browser` drives a built page on port 4173. Set `QUEUEGLASS_ENGINES=chromium,webkit` for both engines.
+Nothing third-party ships. `package.json` has no `dependencies`, `src` imports only its own files, and `tests/dependencies.test.ts` fails when that changes. Write the DOM code the page needs instead of adding a package, and never build markup from a visitor's text.
 
-- `src/engine` has no DOM and no React. `infer.ts` works backwards from dates, `belief.ts` carries the 40 fitted lines into every answer, `answers.ts` lists what the page asks, `worker.ts` runs it off the main thread.
+Node 24 runs the TypeScript in `src`, `tests` and `scripts` directly, so imports carry their `.ts` extension and only types that can be erased are allowed. `npm run verify` is the gate. `npm run test:browser` drives a built page on port 4173. Set `QUEUEGLASS_ENGINES=chromium,webkit` for both engines.
+
+- `src/engine` has no DOM. `infer.ts` works backwards from dates, `belief.ts` carries the 40 fitted lines into every answer, `answers.ts` lists what the page asks, `worker.ts` runs it off the main thread.
 - `src/glass` draws a run. A bead's vessel and its leaving time come from the run, never from the physics.
-- The example is inferred during `next build`, so the first screen has its answer in the HTML.
+- `src/page` is the page. Each part is a function that makes its nodes once and returns an `update` that writes what changed, so a drag, a focus or a transition survives. `page.ts` holds the state and calls every `update` from `show`.
+- `scripts/build.ts` blanks out the types, infers the example and prints the page into `dist/`, so the first screen has its answer in the HTML. `scripts/print.ts` is the stand-in for `document` it prints with.
 - Sentences built from results live in `words.ts`, where the tests can read them.
 
 ## Design

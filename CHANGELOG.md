@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0 (2026-12-24)
+
+- No third-party code ships any more. Next.js and React are replaced by plain TypeScript and the DOM, and Node builds the page on its own.
+- Shared links open the line they describe again. Since 3.0.0 the page reloaded the link over and over and kept showing the example's answers.
+- Taking a step out of a line no longer crashes the page.
+
 ## 3.0.0 (2026-12-23)
 
 - Works out the line from created and closed dates alone: working days, capacity, items handled at once, job variation and time out of anyone's hands, each with a range.

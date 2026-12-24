@@ -4,6 +4,8 @@ See why your team is slow, and what one change would do.
 
 Give queueglass the dates your tickets were opened and closed. It works out the line behind them: which days it runs, how much it can clear, how many items it handles at once, and how long items sit out of anyone's hands. Then it tries one change at a time and tells you the odds that each one helps.
 
+**Zero dependencies.** The page is plain TypeScript on the browser's own features: no framework, no third-party packages, nothing loaded from another server. Node builds it on its own. TypeScript, Biome and Playwright check and test the code, and nothing of theirs ships.
+
 ![queueglass on tree reports from New York. Beads wait in a glass vessel behind a blue tap, under a one-sentence verdict.](docs/queueglass.webp)
 
 ## Try it
@@ -45,4 +47,4 @@ The example is every report of a dangerous tree in one New York borough in 2023.
 
 If Queueglass is useful to you, you can [support this project](https://fortunexbt.com/support).
 
-Queueglass is MIT licensed. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose changes.
+Queueglass is MIT licensed. The typeface, Jost, is a file in [`src/fonts`](src/fonts) under the SIL Open Font License. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose changes.
